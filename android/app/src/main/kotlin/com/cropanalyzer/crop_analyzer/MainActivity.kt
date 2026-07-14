@@ -1,0 +1,5 @@
+package com.cropanalyzer.crop_analyzer
+
+import io.flutter.embedding.android.FlutterActivity
+
+class MainActivity : FlutterActivity()
