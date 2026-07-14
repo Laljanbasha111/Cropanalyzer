@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:collection';  // ✅ ADDED: Import Queue from dart:collection
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:collection/collection.dart';
 
+// -------------------- Request Interceptor --------------------
 class RequestInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -23,6 +24,7 @@ class RequestInterceptor extends Interceptor {
   }
 }
 
+// -------------------- Response Interceptor --------------------
 class ResponseInterceptor extends Interceptor {
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
@@ -39,6 +41,7 @@ class ResponseInterceptor extends Interceptor {
   }
 }
 
+// -------------------- Error Interceptor --------------------
 class ErrorInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
@@ -68,9 +71,11 @@ class ErrorInterceptor extends Interceptor {
   }
 }
 
+// -------------------- Auth Interceptor --------------------
 class AuthInterceptor extends Interceptor {
   final Future<String?> Function() getToken;
   final Future<String?> Function()? refreshToken;
+
   AuthInterceptor({required this.getToken, this.refreshToken});
 
   @override
@@ -85,18 +90,23 @@ class AuthInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
     if (err.response?.statusCode == 401 && refreshToken != null) {
-      final newToken = await refreshToken!();
-      if (newToken != null) {
-        err.requestOptions.headers['Authorization'] = 'Bearer $newToken';
-        final dio = Dio();
-        final retryResponse = await dio.fetch(err.requestOptions);
-        return handler.resolve(retryResponse);
+      try {
+        final newToken = await refreshToken!();
+        if (newToken != null) {
+          err.requestOptions.headers['Authorization'] = 'Bearer $newToken';
+          final dio = Dio();
+          final retryResponse = await dio.fetch(err.requestOptions);
+          return handler.resolve(retryResponse);
+        }
+      } catch (e) {
+        debugPrint('Token refresh failed: $e');
       }
     }
     handler.next(err);
   }
 }
 
+// -------------------- Logging Interceptor --------------------
 class LoggingInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -118,6 +128,9 @@ class LoggingInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
     debugPrint('⚠️ [ERROR] ${err.message}');
+    if (err.response != null) {
+      debugPrint('Response: ${_prettyJson(err.response?.data)}');
+    }
     handler.next(err);
   }
 
@@ -131,22 +144,31 @@ class LoggingInterceptor extends Interceptor {
   }
 }
 
+// -------------------- Connectivity Interceptor --------------------
 class ConnectivityInterceptor extends Interceptor {
   final Connectivity _connectivity = Connectivity();
   final List<QueuedRequest> _queuedRequests = [];
   bool _isOnline = true;
+  StreamSubscription<List<ConnectivityResult>>? _subscription;
 
   ConnectivityInterceptor() {
-    _connectivity.onConnectivityChanged.listen((status) {
-      _isOnline = status != ConnectivityResult.none;
+    _initConnectivity();
+  }
+
+  void _initConnectivity() {
+    _subscription = _connectivity.onConnectivityChanged.listen((results) {
+      _isOnline = !results.contains(ConnectivityResult.none);
+      debugPrint('📶 [CONNECTIVITY] Online: $_isOnline');
       if (_isOnline) _processQueue();
     });
   }
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    final connectivity = await _connectivity.checkConnectivity();
-    if (connectivity == ConnectivityResult.none) {
+    final connectivityResults = await _connectivity.checkConnectivity();
+    final isOffline = connectivityResults.contains(ConnectivityResult.none);
+
+    if (isOffline) {
       debugPrint('📴 [OFFLINE] Queuing request: ${options.uri}');
       _queuedRequests.add(QueuedRequest(options, handler));
     } else {
@@ -155,11 +177,18 @@ class ConnectivityInterceptor extends Interceptor {
   }
 
   void _processQueue() {
+    if (_queuedRequests.isEmpty) return;
+
+    debugPrint('🔁 [PROCESSING QUEUE] ${_queuedRequests.length} requests');
     for (final queued in _queuedRequests) {
       debugPrint('🔁 [RETRY] ${queued.options.uri}');
       queued.handler.next(queued.options);
     }
     _queuedRequests.clear();
+  }
+
+  void dispose() {
+    _subscription?.cancel();
   }
 }
 
@@ -169,9 +198,10 @@ class QueuedRequest {
   QueuedRequest(this.options, this.handler);
 }
 
+// -------------------- Rate Limit Interceptor --------------------
 class RateLimitInterceptor extends Interceptor {
   final int maxRequestsPerSecond;
-  final Queue<DateTime> _requestTimestamps = Queue<DateTime>();
+  final Queue<DateTime> _requestTimestamps = Queue<DateTime>();  // ✅ Now Queue is available
 
   RateLimitInterceptor({this.maxRequestsPerSecond = 5});
 
@@ -179,16 +209,25 @@ class RateLimitInterceptor extends Interceptor {
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
     final now = DateTime.now();
     _requestTimestamps.addLast(now);
+
+    // Remove timestamps older than 1 second
     _requestTimestamps.removeWhere((t) => now.difference(t).inSeconds >= 1);
+
     if (_requestTimestamps.length > maxRequestsPerSecond) {
       final delay = 1000 ~/ maxRequestsPerSecond;
       debugPrint('⏳ [RATE LIMIT] Delaying request by ${delay}ms');
       await Future.delayed(Duration(milliseconds: delay));
     }
+
     handler.next(options);
+  }
+
+  void clearTimestamps() {
+    _requestTimestamps.clear();
   }
 }
 
+// -------------------- Retry Interceptor --------------------
 class RetryInterceptor extends Interceptor {
   final int maxRetries;
   final int baseDelayMs;
@@ -200,14 +239,19 @@ class RetryInterceptor extends Interceptor {
     if (shouldRetry(err)) {
       for (int attempt = 1; attempt <= maxRetries; attempt++) {
         final delay = getRetryDelay(attempt);
-        debugPrint('🔁 [RETRY] Attempt $attempt after ${delay}ms');
+        debugPrint('🔁 [RETRY] Attempt $attempt/$maxRetries after ${delay}ms');
         await Future.delayed(Duration(milliseconds: delay));
+
         try {
           final dio = Dio();
           final response = await dio.fetch(err.requestOptions);
+          debugPrint('✅ [RETRY SUCCESS] Attempt $attempt');
           return handler.resolve(response);
-        } catch (_) {
-          if (attempt == maxRetries) rethrow;
+        } catch (e) {
+          if (attempt == maxRetries) {
+            debugPrint('❌ [RETRY FAILED] Max attempts reached');
+            rethrow;
+          }
         }
       }
     }
@@ -217,12 +261,15 @@ class RetryInterceptor extends Interceptor {
   bool shouldRetry(DioException error) {
     return error.type == DioExceptionType.connectionError ||
         error.type == DioExceptionType.receiveTimeout ||
-        error.type == DioExceptionType.sendTimeout;
+        error.type == DioExceptionType.sendTimeout ||
+        (error.response?.statusCode != null &&
+            error.response!.statusCode! >= 500);
   }
 
   int getRetryDelay(int attempt) => baseDelayMs * (1 << (attempt - 1));
 }
 
+// -------------------- Cache Interceptor --------------------
 class CacheInterceptor extends Interceptor {
   final Map<String, CachedResponse> _cache = {};
   final Duration cacheDuration;
@@ -232,11 +279,15 @@ class CacheInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     if (options.method.toUpperCase() == 'GET') {
-      final key = options.uri.toString();
+      final key = _generateCacheKey(options);
       final cached = _cache[key];
+
       if (cached != null && DateTime.now().isBefore(cached.expiry)) {
         debugPrint('📦 [CACHE HIT] ${options.uri}');
         return handler.resolve(cached.response);
+      } else if (cached != null) {
+        _cache.remove(key);
+        debugPrint('🗑️ [CACHE EXPIRED] ${options.uri}');
       }
     }
     handler.next(options);
@@ -244,8 +295,11 @@ class CacheInterceptor extends Interceptor {
 
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
-    if (response.requestOptions.method.toUpperCase() == 'GET') {
-      final key = response.requestOptions.uri.toString();
+    if (response.requestOptions.method.toUpperCase() == 'GET' &&
+        response.statusCode != null &&
+        response.statusCode! >= 200 &&
+        response.statusCode! < 300) {
+      final key = _generateCacheKey(response.requestOptions);
       _cache[key] = CachedResponse(
         response,
         DateTime.now().add(cacheDuration),
@@ -254,6 +308,20 @@ class CacheInterceptor extends Interceptor {
     }
     handler.next(response);
   }
+
+  String _generateCacheKey(RequestOptions options) {
+    final queryString = options.queryParameters.entries
+        .map((e) => '${e.key}=${e.value}')
+        .join('&');
+    return '${options.method}_${options.path}${queryString.isNotEmpty ? '?$queryString' : ''}';
+  }
+
+  void clearCache() {
+    _cache.clear();
+    debugPrint('🗑️ [CACHE CLEARED]');
+  }
+
+  int getCacheSize() => _cache.length;
 }
 
 class CachedResponse {
@@ -262,9 +330,11 @@ class CachedResponse {
   CachedResponse(this.response, this.expiry);
 }
 
+// -------------------- Analytics Interceptor --------------------
 class AnalyticsInterceptor extends Interceptor {
   final Map<String, int> _apiCallCount = {};
   final Map<String, int> _errorCount = {};
+  final Map<String, List<int>> _responseTimes = {};
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -276,8 +346,13 @@ class AnalyticsInterceptor extends Interceptor {
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
     final startTime = response.requestOptions.extra['start_time'] as DateTime?;
-    final duration = startTime != null ? DateTime.now().difference(startTime).inMilliseconds : 0;
-    debugPrint('📊 [ANALYTICS] ${response.requestOptions.path} → ${duration}ms');
+    if (startTime != null) {
+      final duration = DateTime.now().difference(startTime).inMilliseconds;
+      final path = response.requestOptions.path;
+
+      _responseTimes.putIfAbsent(path, () => []).add(duration);
+      debugPrint('📊 [ANALYTICS] $path → ${duration}ms');
+    }
     handler.next(response);
   }
 
@@ -289,10 +364,36 @@ class AnalyticsInterceptor extends Interceptor {
   }
 
   void printAnalyticsSummary() {
-    debugPrint('📈 API Analytics Summary:');
+    debugPrint('═══════════════════════════════════════');
+    debugPrint('📈 API Analytics Summary');
+    debugPrint('═══════════════════════════════════════');
+
     for (final entry in _apiCallCount.entries) {
       final errors = _errorCount[entry.key] ?? 0;
-      debugPrint('Endpoint: ${entry.key} | Calls: ${entry.value} | Errors: $errors');
+      final times = _responseTimes[entry.key] ?? [];
+      final avgTime = times.isEmpty ? 0 : times.reduce((a, b) => a + b) ~/ times.length;
+
+      debugPrint('Endpoint: ${entry.key}');
+      debugPrint('  Calls: ${entry.value} | Errors: $errors | Avg Time: ${avgTime}ms');
     }
+    debugPrint('═══════════════════════════════════════');
+  }
+
+  Map<String, dynamic> getAnalytics() {
+    return {
+      'total_calls': _apiCallCount.values.fold(0, (a, b) => a + b),
+      'total_errors': _errorCount.values.fold(0, (a, b) => a + b),
+      'endpoints': _apiCallCount.keys.toList(),
+      'call_count': _apiCallCount,
+      'error_count': _errorCount,
+    };
+  }
+
+  void reset() {
+    _apiCallCount.clear();
+    _errorCount.clear();
+    _responseTimes.clear();
+    debugPrint('🔄 [ANALYTICS RESET]');
   }
 }
+

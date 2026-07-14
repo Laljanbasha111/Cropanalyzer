@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 import 'package:pretty_dio_logger/pretty_dio_logger.dart';
-import 'package:path/path.dart' as path;
+// ✅ REMOVED: import 'package:path/path.dart' as path; (unused)
 
 class DioClient {
   static final DioClient _instance = DioClient._internal();
@@ -74,6 +74,8 @@ class DioClient {
     _authToken = null;
   }
 
+  String? get authToken => _authToken;  // ✅ Added getter for auth token
+
   // -------------------- HTTP Methods --------------------
   Future<Response> get(String path, {Map<String, dynamic>? queryParameters}) async {
     try {
@@ -121,19 +123,64 @@ class DioClient {
   }
 
   // -------------------- File Upload --------------------
-  Future<Response> uploadFile(String path, File file, {String fieldName = 'file'}) async {
+  Future<Response> uploadFile(
+      String path,
+      File file, {
+        String fieldName = 'file',
+        Map<String, dynamic>? additionalData,
+        ProgressCallback? onSendProgress,
+      }) async {
     try {
-      final fileName = path.split('/').last;
+      final fileName = file.path.split('/').last;  // ✅ Fixed: use file.path instead of path parameter
       final formData = FormData.fromMap({
         fieldName: await MultipartFile.fromFile(
           file.path,
           filename: fileName,
         ),
+        if (additionalData != null) ...additionalData,
       });
+
       final response = await _dio.post(
         path,
         data: formData,
-        options: Options(headers: {'Content-Type': 'multipart/form-data'}),
+        options: Options(
+          headers: {'Content-Type': 'multipart/form-data'},
+        ),
+        onSendProgress: onSendProgress,
+      );
+      return response;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  // -------------------- Multiple File Upload --------------------
+  Future<Response> uploadMultipleFiles(
+      String path,
+      List<File> files, {
+        String fieldName = 'files',
+        Map<String, dynamic>? additionalData,
+        ProgressCallback? onSendProgress,
+      }) async {
+    try {
+      final formData = FormData.fromMap({
+        fieldName: [
+          for (var file in files)
+            await MultipartFile.fromFile(
+              file.path,
+              filename: file.path.split('/').last,
+            ),
+        ],
+        if (additionalData != null) ...additionalData,
+      });
+
+      final response = await _dio.post(
+        path,
+        data: formData,
+        options: Options(
+          headers: {'Content-Type': 'multipart/form-data'},
+        ),
+        onSendProgress: onSendProgress,
       );
       return response;
     } on DioException catch (e) {
@@ -142,9 +189,19 @@ class DioClient {
   }
 
   // -------------------- File Download --------------------
-  Future<void> downloadFile(String url, String savePath) async {
+  Future<void> downloadFile(
+      String url,
+      String savePath, {
+        ProgressCallback? onReceiveProgress,
+        CancelToken? cancelToken,
+      }) async {
     try {
-      await _dio.download(url, savePath);
+      await _dio.download(
+        url,
+        savePath,
+        onReceiveProgress: onReceiveProgress,
+        cancelToken: cancelToken,
+      );
     } on DioException catch (e) {
       throw _handleError(e);
     }
@@ -157,6 +214,10 @@ class DioClient {
 
   void removeInterceptor(Interceptor interceptor) {
     _dio.interceptors.remove(interceptor);
+  }
+
+  void clearInterceptors() {
+    _dio.interceptors.clear();
   }
 
   // -------------------- Error Handling --------------------
@@ -202,9 +263,18 @@ class DioClient {
     }
   }
 
+  void cancelAllRequests() {
+    for (final token in _cancelTokens.values) {
+      token.cancel('All requests cancelled');
+    }
+    _cancelTokens.clear();
+  }
+
   // -------------------- Utility --------------------
   bool isSuccess(Response response) {
-    return response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300;
+    return response.statusCode != null &&
+        response.statusCode! >= 200 &&
+        response.statusCode! < 300;
   }
 
   Map<String, dynamic> parseResponse(Response response) {
@@ -218,10 +288,21 @@ class DioClient {
   }
 
   Future<void> printSummary() async {
-    debugPrint('DioClient Summary:');
+    debugPrint('═══════════════════════════════════════');
+    debugPrint('DioClient Summary');
+    debugPrint('═══════════════════════════════════════');
     debugPrint('Base URL: $_baseUrl');
     debugPrint('Auth Token: ${_authToken != null ? 'Set' : 'Not Set'}');
     debugPrint('Active Requests: ${_cancelTokens.length}');
+    debugPrint('Interceptors: ${_dio.interceptors.length}');
+    debugPrint('═══════════════════════════════════════');
+  }
+
+  // -------------------- Cleanup --------------------
+  void dispose() {
+    cancelAllRequests();
+    _dio.close();
+    _initialized = false;
   }
 }
 
@@ -231,7 +312,9 @@ class LoggingInterceptor extends Interceptor {
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     debugPrint('➡️ [REQUEST] ${options.method} ${options.uri}');
     debugPrint('Headers: ${options.headers}');
-    debugPrint('Data: ${options.data}');
+    if (options.data != null) {
+      debugPrint('Data: ${options.data}');
+    }
     super.onRequest(options, handler);
   }
 
@@ -245,6 +328,10 @@ class LoggingInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
     debugPrint('❌ [ERROR] ${err.message}');
+    if (err.response != null) {
+      debugPrint('Status Code: ${err.response?.statusCode}');
+      debugPrint('Response Data: ${err.response?.data}');
+    }
     super.onError(err, handler);
   }
 }
@@ -261,6 +348,16 @@ class AuthInterceptor extends Interceptor {
     }
     super.onRequest(options, handler);
   }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    // Handle 401 Unauthorized - token expired
+    if (err.response?.statusCode == 401) {
+      debugPrint('🔒 [AUTH] Token expired or invalid');
+      // You can trigger token refresh here
+    }
+    super.onError(err, handler);
+  }
 }
 
 // -------------------- Error Interceptor --------------------
@@ -270,6 +367,7 @@ class ErrorInterceptor extends Interceptor {
     debugPrint('⚠️ [ERROR INTERCEPTOR] ${err.message}');
     if (err.response != null) {
       debugPrint('Response Data: ${err.response?.data}');
+      debugPrint('Status Code: ${err.response?.statusCode}');
     }
     super.onError(err, handler);
   }
@@ -278,16 +376,32 @@ class ErrorInterceptor extends Interceptor {
 // -------------------- Retry Interceptor --------------------
 class RetryInterceptor extends Interceptor {
   final Dio dio;
-  RetryInterceptor(this.dio);
+  final int maxRetries;
+  final Duration retryDelay;
+
+  RetryInterceptor(
+      this.dio, {
+        this.maxRetries = 3,
+        this.retryDelay = const Duration(seconds: 2),
+      });
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
     if (_shouldRetry(err)) {
-      try {
-        final response = await _retryRequest(err.requestOptions);
-        return handler.resolve(response);
-      } catch (e) {
-        return handler.next(err);
+      int retryCount = 0;
+      while (retryCount < maxRetries) {
+        try {
+          debugPrint('🔄 [RETRY] Attempt ${retryCount + 1}/$maxRetries');
+          await Future.delayed(retryDelay);
+          final response = await _retryRequest(err.requestOptions);
+          return handler.resolve(response);
+        } catch (e) {
+          retryCount++;
+          if (retryCount >= maxRetries) {
+            debugPrint('❌ [RETRY] Max retries reached');
+            return handler.next(err);
+          }
+        }
       }
     }
     super.onError(err, handler);
@@ -296,11 +410,11 @@ class RetryInterceptor extends Interceptor {
   bool _shouldRetry(DioException err) {
     return err.type == DioExceptionType.connectionError ||
         err.type == DioExceptionType.receiveTimeout ||
-        err.type == DioExceptionType.sendTimeout;
+        err.type == DioExceptionType.sendTimeout ||
+        (err.response?.statusCode != null && err.response!.statusCode! >= 500);
   }
 
   Future<Response> _retryRequest(RequestOptions requestOptions) async {
-    await Future.delayed(const Duration(seconds: 2));
     final options = Options(
       method: requestOptions.method,
       headers: requestOptions.headers,
@@ -318,22 +432,27 @@ class RetryInterceptor extends Interceptor {
 
 // -------------------- Cache Interceptor --------------------
 class CacheInterceptor extends Interceptor {
-  final Map<String, Response> _cache = {};
+  final Map<String, CachedResponse> _cache = {};
   final Duration cacheDuration = const Duration(minutes: 10);
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    // Only cache GET requests
+    if (options.method.toUpperCase() != 'GET') {
+      return super.onRequest(options, handler);
+    }
+
     final key = _generateCacheKey(options);
     if (_cache.containsKey(key)) {
       final cachedResponse = _cache[key]!;
-      final age = DateTime.now().difference(
-        DateTime.parse(cachedResponse.headers.value('date') ?? DateTime.now().toIso8601String()),
-      );
+      final age = DateTime.now().difference(cachedResponse.timestamp);
+
       if (age < cacheDuration) {
         debugPrint('📦 [CACHE HIT] ${options.uri}');
-        return handler.resolve(cachedResponse);
+        return handler.resolve(cachedResponse.response);
       } else {
         _cache.remove(key);
+        debugPrint('🗑️ [CACHE EXPIRED] ${options.uri}');
       }
     }
     super.onRequest(options, handler);
@@ -341,12 +460,42 @@ class CacheInterceptor extends Interceptor {
 
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
-    final key = _generateCacheKey(response.requestOptions);
-    _cache[key] = response;
+    // Only cache successful GET requests
+    if (response.requestOptions.method.toUpperCase() == 'GET' &&
+        response.statusCode != null &&
+        response.statusCode! >= 200 &&
+        response.statusCode! < 300) {
+      final key = _generateCacheKey(response.requestOptions);
+      _cache[key] = CachedResponse(
+        response: response,
+        timestamp: DateTime.now(),
+      );
+      debugPrint('💾 [CACHE SAVED] ${response.requestOptions.uri}');
+    }
     super.onResponse(response, handler);
   }
 
   String _generateCacheKey(RequestOptions options) {
-    return '${options.method}_${options.uri}';
+    final queryString = options.queryParameters.entries
+        .map((e) => '${e.key}=${e.value}')
+        .join('&');
+    return '${options.method}_${options.path}${queryString.isNotEmpty ? '?$queryString' : ''}';
+  }
+
+  void clearCache() {
+    _cache.clear();
+    debugPrint('🗑️ [CACHE CLEARED]');
   }
 }
+
+// -------------------- Cached Response Model --------------------
+class CachedResponse {
+  final Response response;
+  final DateTime timestamp;
+
+  CachedResponse({
+    required this.response,
+    required this.timestamp,
+  });
+}
+

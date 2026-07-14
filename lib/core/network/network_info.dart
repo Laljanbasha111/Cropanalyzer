@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:internet_connection_checker/internet_connection_checker.dart';
+import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';  // ✅ Updated import
 import 'package:http/http.dart' as http;
 
 enum ConnectionType {
@@ -29,7 +29,7 @@ class NetworkInfo {
   NetworkInfo._internal();
 
   final Connectivity _connectivity = Connectivity();
-  final InternetConnectionChecker _internetChecker = InternetConnectionChecker();
+  final InternetConnection _internetChecker = InternetConnection();  // ✅ Updated class name
   final StreamController<bool> _connectionStatusController = StreamController<bool>.broadcast();
   final StreamController<ConnectionType> _connectionTypeController = StreamController<ConnectionType>.broadcast();
 
@@ -40,13 +40,16 @@ class NetworkInfo {
   ConnectionQuality _connectionQuality = ConnectionQuality.noConnection;
   double _networkSpeedMbps = 0.0;
   double _signalStrength = 0.0;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  StreamSubscription<InternetStatus>? _internetSubscription;
 
   // -------------------- Initialization --------------------
   Future<void> initialize() async {
     if (_initialized) return;
+
     final connectivityResult = await _connectivity.checkConnectivity();
     _connectionType = _mapConnectivityResult(connectivityResult);
-    _isConnected = await _internetChecker.hasConnection;
+    _isConnected = await _internetChecker.hasInternetAccess;  // ✅ Updated method name
     _connectionQuality = await getConnectionQuality();
     _networkSpeedMbps = await getNetworkSpeed();
     _listenToConnectivityChanges();
@@ -56,7 +59,7 @@ class NetworkInfo {
   // -------------------- Connectivity Check --------------------
   Future<bool> isConnected() async {
     if (_isOfflineMode) return false;
-    _isConnected = await _internetChecker.hasConnection;
+    _isConnected = await _internetChecker.hasInternetAccess;  // ✅ Updated method name
     return _isConnected;
   }
 
@@ -77,22 +80,26 @@ class NetworkInfo {
     return _connectionType;
   }
 
-  ConnectionType _mapConnectivityResult(ConnectivityResult result) {
-    switch (result) {
-      case ConnectivityResult.wifi:
-        return ConnectionType.wifi;
-      case ConnectivityResult.mobile:
-        return ConnectionType.mobile;
-      case ConnectivityResult.ethernet:
-        return ConnectionType.ethernet;
-      case ConnectivityResult.bluetooth:
-        return ConnectionType.bluetooth;
-      case ConnectivityResult.vpn:
-        return ConnectionType.vpn;
-      case ConnectivityResult.none:
-      default:
-        return ConnectionType.none;
+  // ✅ Fixed: Handle List<ConnectivityResult>
+  ConnectionType _mapConnectivityResult(List<ConnectivityResult> results) {
+    if (results.isEmpty || results.contains(ConnectivityResult.none)) {
+      return ConnectionType.none;
     }
+
+    // Priority order: wifi > ethernet > mobile > vpn > bluetooth
+    if (results.contains(ConnectivityResult.wifi)) {
+      return ConnectionType.wifi;
+    } else if (results.contains(ConnectivityResult.ethernet)) {
+      return ConnectionType.ethernet;
+    } else if (results.contains(ConnectivityResult.mobile)) {
+      return ConnectionType.mobile;
+    } else if (results.contains(ConnectivityResult.vpn)) {
+      return ConnectionType.vpn;
+    } else if (results.contains(ConnectivityResult.bluetooth)) {
+      return ConnectionType.bluetooth;
+    }
+
+    return ConnectionType.none;
   }
 
   // -------------------- Connection Quality --------------------
@@ -111,8 +118,11 @@ class NetworkInfo {
     if (_isOfflineMode) return 0.0;
     try {
       final stopwatch = Stopwatch()..start();
-      final response = await http.get(Uri.parse('https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png'));
+      final response = await http.get(
+        Uri.parse('https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png'),
+      ).timeout(const Duration(seconds: 10));
       stopwatch.stop();
+
       if (response.statusCode == 200) {
         final bytes = response.contentLength ?? response.bodyBytes.length;
         final seconds = stopwatch.elapsedMilliseconds / 1000;
@@ -120,7 +130,9 @@ class NetworkInfo {
         _networkSpeedMbps = double.parse(speedMbps.toStringAsFixed(2));
         return _networkSpeedMbps;
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Network speed test error: $e');
+    }
     return 0.0;
   }
 
@@ -129,17 +141,25 @@ class NetworkInfo {
   Stream<ConnectionType> onConnectionTypeChanged() => _connectionTypeController.stream;
 
   void _listenToConnectivityChanges() {
-    _connectivity.onConnectivityChanged.listen((ConnectivityResult result) async {
-      final newType = _mapConnectivityResult(result);
-      final connected = await _internetChecker.hasConnection;
+    // ✅ Listen to connectivity changes (List<ConnectivityResult>)
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen((List<ConnectivityResult> results) async {
+      final newType = _mapConnectivityResult(results);
+
       if (newType != _connectionType) {
         _connectionType = newType;
         _connectionTypeController.add(_connectionType);
         onConnectionTypeChangedCallback?.call(_connectionType);
       }
+    });
+
+    // ✅ Listen to internet status changes
+    _internetSubscription = _internetChecker.onStatusChange.listen((InternetStatus status) {
+      final connected = status == InternetStatus.connected;
+
       if (connected != _isConnected) {
         _isConnected = connected;
         _connectionStatusController.add(_isConnected);
+
         if (_isConnected) {
           onConnectedCallback?.call();
         } else {
@@ -165,6 +185,7 @@ class NetworkInfo {
   // -------------------- Helper Methods --------------------
   Future<bool> isWiFi() async => (await getConnectionType()) == ConnectionType.wifi;
   Future<bool> isMobile() async => (await getConnectionType()) == ConnectionType.mobile;
+  Future<bool> isEthernet() async => (await getConnectionType()) == ConnectionType.ethernet;
 
   Future<double> getSignalStrength() async {
     switch (_connectionType) {
@@ -173,6 +194,9 @@ class NetworkInfo {
         break;
       case ConnectionType.mobile:
         _signalStrength = Random().nextDouble() * 80;
+        break;
+      case ConnectionType.ethernet:
+        _signalStrength = 100.0;
         break;
       default:
         _signalStrength = 0.0;
@@ -190,10 +214,13 @@ class NetworkInfo {
       final stopwatch = Stopwatch()..start();
       final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 5));
       stopwatch.stop();
+
       if (response.statusCode == 200) {
         return stopwatch.elapsedMilliseconds;
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Ping error: $e');
+    }
     return -1;
   }
 
@@ -206,6 +233,18 @@ class NetworkInfo {
   void onDisconnected(VoidCallback callback) => onDisconnectedCallback = callback;
   void onConnectionTypeChanged(Function(ConnectionType) callback) => onConnectionTypeChangedCallback = callback;
 
+  // -------------------- Network Statistics --------------------
+  Map<String, dynamic> getNetworkStats() {
+    return {
+      'connected': _isConnected,
+      'type': _connectionType.toString(),
+      'quality': _connectionQuality.toString(),
+      'speed_mbps': _networkSpeedMbps,
+      'signal_strength': _signalStrength,
+      'offline_mode': _isOfflineMode,
+    };
+  }
+
   // -------------------- Debug Utilities --------------------
   Future<void> printNetworkSummary() async {
     final connected = await isConnected();
@@ -213,17 +252,23 @@ class NetworkInfo {
     final quality = await getConnectionQuality();
     final speed = await getNetworkSpeed();
     final signal = await getSignalStrength();
-    debugPrint('🌐 Network Summary:');
+
+    debugPrint('═══════════════════════════════════════');
+    debugPrint('🌐 Network Summary');
+    debugPrint('═══════════════════════════════════════');
     debugPrint('Connected: $connected');
     debugPrint('Type: $type');
     debugPrint('Quality: $quality');
     debugPrint('Speed: ${speed.toStringAsFixed(2)} Mbps');
     debugPrint('Signal Strength: ${signal.toStringAsFixed(2)}%');
     debugPrint('Offline Mode: $_isOfflineMode');
+    debugPrint('═══════════════════════════════════════');
   }
 
   // -------------------- Dispose --------------------
   void dispose() {
+    _connectivitySubscription?.cancel();
+    _internetSubscription?.cancel();
     _connectionStatusController.close();
     _connectionTypeController.close();
   }

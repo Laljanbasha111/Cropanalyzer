@@ -29,6 +29,11 @@ class SecureStorageService {
       aOptions: androidOptions,
       iOptions: iosOptions,
     );
+
+    // Check if biometric was previously enabled
+    final biometricStatus = await read('biometric_enabled');
+    _biometricEnabled = biometricStatus == 'true';
+
     _initialized = true;
   }
 
@@ -142,26 +147,66 @@ class SecureStorageService {
   }
 
   // -------------------- Biometric Authentication --------------------
-  Future<bool> enableBiometricProtection() async {
-    final canCheck = await _localAuth.canCheckBiometrics;
-    if (!canCheck) return false;
-    final authenticated = await _localAuth.authenticate(
-      localizedReason: 'Enable biometric protection for secure storage',
-      options: const AuthenticationOptions(biometricOnly: true),
-    );
-    if (authenticated) {
-      _biometricEnabled = true;
-      await write('biometric_enabled', 'true');
+  Future<bool> isBiometricAvailable() async {
+    try {
+      final canCheckBiometrics = await _localAuth.canCheckBiometrics;
+      final isDeviceSupported = await _localAuth.isDeviceSupported();
+      return canCheckBiometrics && isDeviceSupported;
+    } catch (e) {
+      debugPrint('Error checking biometric availability: $e');
+      return false;
     }
-    return authenticated;
+  }
+
+  Future<List<BiometricType>> getAvailableBiometrics() async {
+    try {
+      return await _localAuth.getAvailableBiometrics();
+    } catch (e) {
+      debugPrint('Error getting available biometrics: $e');
+      return [];
+    }
+  }
+
+  Future<bool> enableBiometricProtection() async {
+    try {
+      final canCheck = await isBiometricAvailable();
+      if (!canCheck) {
+        debugPrint('Biometric authentication not available');
+        return false;
+      }
+
+      final authenticated = await _localAuth.authenticate(
+        localizedReason: 'Enable biometric protection for secure storage',
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
+      );
+
+      if (authenticated) {
+        _biometricEnabled = true;
+        await write('biometric_enabled', 'true');
+      }
+      return authenticated;
+    } catch (e) {
+      debugPrint('Error enabling biometric protection: $e');
+      return false;
+    }
   }
 
   Future<bool> authenticateWithBiometrics() async {
-    if (!_biometricEnabled) return false;
+    if (!_biometricEnabled) {
+      debugPrint('Biometric protection is not enabled');
+      return false;
+    }
+
     try {
       return await _localAuth.authenticate(
         localizedReason: 'Authenticate to access secure data',
-        options: const AuthenticationOptions(biometricOnly: true),
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
       );
     } catch (e) {
       debugPrint('Biometric authentication error: $e');
@@ -218,11 +263,18 @@ class SecureStorageService {
     await write('token_expiry', expiry);
   }
 
-  Future<void> clearExpiredTokens() async {
+  Future<bool> isTokenExpired() async {
     final expiryString = await read('token_expiry');
-    if (expiryString == null) return;
+    if (expiryString == null) return true;
+
     final expiry = DateTime.tryParse(expiryString);
-    if (expiry != null && DateTime.now().isAfter(expiry)) {
+    if (expiry == null) return true;
+
+    return DateTime.now().isAfter(expiry);
+  }
+
+  Future<void> clearExpiredTokens() async {
+    if (await isTokenExpired()) {
       await deleteToken();
       await delete('token_expiry');
     }
@@ -232,9 +284,11 @@ class SecureStorageService {
   Future<bool> isSecureStorageAvailable() async {
     try {
       await write('test_key', 'test_value');
+      final value = await read('test_key');
       await delete('test_key');
-      return true;
-    } catch (_) {
+      return value == 'test_value';
+    } catch (e) {
+      debugPrint('Secure storage not available: $e');
       return false;
     }
   }
@@ -250,26 +304,53 @@ class SecureStorageService {
 
   // -------------------- Encryption Helpers --------------------
   String _encryptData(String data) {
-    final key = utf8.encode('CropAnalyzerSecureKey');
+    // Simple HMAC-based encryption for demonstration
+    // In production, use proper AES encryption
+    final key = utf8.encode('CropAnalyzerSecureKey2024!@#');
     final bytes = utf8.encode(data);
     final hmacSha256 = Hmac(sha256, key);
     final digest = hmacSha256.convert(bytes);
-    return base64UrlEncode(digest.bytes);
+
+    // Combine original data with hash for verification
+    final combined = '$data:${base64UrlEncode(digest.bytes)}';
+    return base64UrlEncode(utf8.encode(combined));
   }
 
   String _decryptData(String encryptedData) {
-    // Note: For simplicity, this mock decryption returns the same data.
-    // In production, use a proper AES encryption/decryption mechanism.
-    return encryptedData;
+    try {
+      // Decode the base64 data
+      final decoded = utf8.decode(base64Url.decode(encryptedData));
+
+      // Split to get original data (before the hash)
+      final parts = decoded.split(':');
+      if (parts.isEmpty) return encryptedData;
+
+      return parts[0];
+    } catch (e) {
+      debugPrint('Decryption error: $e');
+      return encryptedData;
+    }
   }
 
   // -------------------- Debug Utilities --------------------
   Future<void> printSecureStorageSummary() async {
     final allData = await readAll();
-    debugPrint('Secure Storage Summary:');
+    debugPrint('═══════════════════════════════════════');
+    debugPrint('Secure Storage Summary');
+    debugPrint('═══════════════════════════════════════');
     debugPrint('Total Keys: ${allData.length}');
+    debugPrint('Biometric Enabled: $_biometricEnabled');
+    debugPrint('───────────────────────────────────────');
     for (final entry in allData.entries) {
-      debugPrint('${entry.key}: ${entry.value}');
+      // Don't print sensitive values in production
+      debugPrint('${entry.key}: [ENCRYPTED]');
     }
+    debugPrint('═══════════════════════════════════════');
+  }
+
+  // -------------------- Cleanup --------------------
+  Future<void> dispose() async {
+    // Clean up resources if needed
+    _initialized = false;
   }
 }
