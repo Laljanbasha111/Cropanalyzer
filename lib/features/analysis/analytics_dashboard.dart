@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:charts_flutter/flutter.dart' as charts;
-import '../../../core/providers/analytics_provider.dart';
-import 'package:intl/intl.dart';
+import 'package:fl_chart/fl_chart.dart';
+import '../../../providers/analytics_provider.dart';  // ✅ FIXED: Removed 'core/'
 
 class AnalyticsDashboard extends StatefulWidget {
-  const AnalyticsDashboard({Key? key}) : super(key: key);
+  const AnalyticsDashboard({super.key});
 
   @override
   State<AnalyticsDashboard> createState() => _AnalyticsDashboardState();
@@ -47,9 +46,11 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   Future<void> _exportData() async {
     final provider = Provider.of<AnalyticsProvider>(context, listen: false);
     await provider.exportAnalyticsData();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Analytics data exported successfully')),
-    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Analytics data exported successfully')),
+      );
+    }
   }
 
   Widget _buildStatCard(String title, String value, IconData icon, Color color, VoidCallback onTap) {
@@ -62,7 +63,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [color.withOpacity(0.8), color],
+              colors: [color.withValues(alpha: 0.8), color],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -86,49 +87,33 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     );
   }
 
-  Widget _buildLineChart(List<charts.Series<dynamic, DateTime>> seriesList) {
+  Widget _buildLineChart(List<FlSpot> spots) {
     return Card(
       elevation: 4,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             const Text('Health Score Trend',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
             SizedBox(
               height: 200,
-              child: charts.TimeSeriesChart(
-                seriesList,
-                animate: true,
-                dateTimeFactory: const charts.LocalDateTimeFactory(),
-                defaultRenderer: charts.LineRendererConfig(includePoints: true),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPieChart(List<charts.Series<dynamic, String>> seriesList) {
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            const Text('Crop Type Distribution',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            SizedBox(
-              height: 200,
-              child: charts.PieChart(
-                seriesList,
-                animate: true,
-                defaultRenderer: charts.ArcRendererConfig(
-                  arcWidth: 60,
-                  arcRendererDecorators: [charts.ArcLabelDecorator()],
+              child: LineChart(
+                LineChartData(
+                  gridData: const FlGridData(show: true),
+                  titlesData: const FlTitlesData(show: true),
+                  borderData: FlBorderData(show: true),
+                  lineBarsData: [
+                    LineChartBarData(
+                      spots: spots,
+                      isCurved: true,
+                      color: Colors.green,
+                      barWidth: 3,
+                      dotData: const FlDotData(show: true),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -138,22 +123,102 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     );
   }
 
-  Widget _buildBarChart(List<charts.Series<dynamic, String>> seriesList, String title) {
+  Widget _buildPieChart(Map<String, double> data) {
+    final colors = [Colors.green, Colors.blue, Colors.orange, Colors.red, Colors.purple];
+    int index = 0;
+
     return Card(
       elevation: 4,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            const Text('Crop Type Distribution',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 200,
+              child: PieChart(
+                PieChartData(
+                  sections: data.entries.map((entry) {
+                    final color = colors[index % colors.length];
+                    index++;
+                    return PieChartSectionData(
+                      value: entry.value,
+                      title: '${entry.value.toInt()}%',
+                      color: color,
+                      radius: 60,
+                      titleStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: data.entries.map((entry) {
+                final color = colors[(data.keys.toList().indexOf(entry.key)) % colors.length];
+                return Chip(
+                  avatar: CircleAvatar(backgroundColor: color),
+                  label: Text(entry.key),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBarChart(Map<String, double> data, String title) {
+    return Card(
+      elevation: 4,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
             SizedBox(
               height: 200,
-              child: charts.BarChart(
-                seriesList,
-                animate: true,
-                barRendererDecorator: charts.BarLabelDecorator<String>(),
-                domainAxis: const charts.OrdinalAxisSpec(),
+              child: BarChart(
+                BarChartData(
+                  alignment: BarChartAlignment.spaceAround,
+                  barGroups: data.entries.map((entry) {
+                    final index = data.keys.toList().indexOf(entry.key);
+                    return BarChartGroupData(
+                      x: index,
+                      barRods: [
+                        BarChartRodData(
+                          toY: entry.value,
+                          color: Colors.green,
+                          width: 20,
+                        ),
+                      ],
+                    );
+                  }).toList(),
+                  titlesData: FlTitlesData(
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        getTitlesWidget: (value, meta) {
+                          final keys = data.keys.toList();
+                          if (value.toInt() < keys.length) {
+                            return Text(keys[value.toInt()], style: const TextStyle(fontSize: 10));
+                          }
+                          return const Text('');
+                        },
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -166,11 +231,6 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   Widget build(BuildContext context) {
     final analytics = Provider.of<AnalyticsProvider>(context);
     final stats = analytics.stats;
-    final lineData = analytics.healthScoreTrend;
-    final cropDistribution = analytics.cropDistribution;
-    final diseaseFrequency = analytics.diseaseFrequency;
-    final monthlyCount = analytics.monthlyAnalysisCount;
-    final healthDistribution = analytics.healthScoreDistribution;
 
     return Scaffold(
       appBar: AppBar(
@@ -234,15 +294,15 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
               const Text('Charts & Trends',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              _buildLineChart(lineData),
+              _buildLineChart(analytics.healthScoreTrend),
               const SizedBox(height: 8),
-              _buildPieChart(cropDistribution),
+              _buildPieChart(analytics.cropDistribution),
               const SizedBox(height: 8),
-              _buildBarChart(diseaseFrequency, 'Disease Frequency'),
+              _buildBarChart(analytics.diseaseFrequency, 'Disease Frequency'),
               const SizedBox(height: 8),
-              _buildBarChart(monthlyCount, 'Monthly Analysis Count'),
+              _buildBarChart(analytics.monthlyAnalysisCount, 'Monthly Analysis Count'),
               const SizedBox(height: 8),
-              _buildBarChart(healthDistribution, 'Health Score Distribution'),
+              _buildBarChart(analytics.healthScoreDistribution, 'Health Score Distribution'),
               const SizedBox(height: 16),
               const Text('Trend Analysis',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -267,6 +327,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                   label: const Text('Export Analytics Data'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.green,
+                    foregroundColor: Colors.white,
                     minimumSize: const Size(double.infinity, 48),
                   ),
                 ),

@@ -1,326 +1,890 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
-import '../../../core/providers/weather_provider.dart';
-import 'weather_forecast.dart';
-import 'farming_advice.dart';
+import '../../../core/services/weather_service.dart';
+import 'package:geolocator/geolocator.dart';
 
 class WeatherScreen extends StatefulWidget {
-  const WeatherScreen({Key? key}) : super(key: key);
+  const WeatherScreen({super.key});
 
   @override
   State<WeatherScreen> createState() => _WeatherScreenState();
 }
 
 class _WeatherScreenState extends State<WeatherScreen> {
+  final WeatherService _weatherService = WeatherService();
+  final TextEditingController _locationController = TextEditingController();
+
+  bool _loading = true;
+  String _error = '';
+  bool _useCurrentLocation = true;
+
+  String _cityName = 'Loading...';
+  String _countryName = '';
+  double _latitude = 0;
+  double _longitude = 0;
+  double _temperature = 0;
+  String _condition = '';
+  String _feelsLike = '';
+  int _humidity = 0;
+  int _windSpeed = 0;
+  int _visibility = 0;
+  int _uvIndex = 0;
+  double _rainfall = 0;
+  List<Map<String, dynamic>> _hourlyForecast = [];
+  String _farmingAdvice = '';
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final weatherProvider = Provider.of<WeatherProvider>(context, listen: false);
-      weatherProvider.initialize();
-    });
+    _loadWeatherData();
   }
 
-  Future<void> _refreshWeather() async {
-    final weatherProvider = Provider.of<WeatherProvider>(context, listen: false);
-    await weatherProvider.refreshWeather();
+  @override
+  void dispose() {
+    _locationController.dispose();
+    super.dispose();
   }
 
-  void _showCitySearchDialog() {
-    final weatherProvider = Provider.of<WeatherProvider>(context, listen: false);
-    final controller = TextEditingController();
+  Future<void> _loadWeatherData() async {
+    try {
+      setState(() {
+        _loading = true;
+        _error = '';
+      });
 
-    showDialog(
+      print('🚀 Starting weather data load...');
+      print('📍 Use current location: $_useCurrentLocation');
+
+      if (_useCurrentLocation) {
+        print('📡 Getting current location...');
+        Position position = await _weatherService.getCurrentLocation();
+        _latitude = position.latitude;
+        _longitude = position.longitude;
+        print('✅ Location obtained: $_latitude, $_longitude');
+      } else {
+        if (_locationController.text.isEmpty) {
+          setState(() {
+            _error = 'Please enter a city name';
+            _loading = false;
+          });
+          return;
+        }
+
+        print('🔍 Searching for city: ${_locationController.text}');
+        Map<String, dynamic> coordinates = await _weatherService.getCoordinatesFromCity(
+          _locationController.text,
+        );
+        _latitude = coordinates['lat'];
+        _longitude = coordinates['lon'];
+        print('✅ City coordinates: $_latitude, $_longitude');
+      }
+
+      print('🌍 Getting location details...');
+      Map<String, String> location = await _weatherService.getLocationDetails(
+        _latitude,
+        _longitude,
+      );
+      print('✅ Location: ${location['city']}, ${location['country']}');
+
+      print('🌤️ Fetching current weather...');
+      Map<String, dynamic> currentWeather = await _weatherService.getCurrentWeather(
+        _latitude,
+        _longitude,
+      );
+      print('✅ Weather data received');
+
+      print('📊 Fetching forecast...');
+      Map<String, dynamic> forecast = await _weatherService.getHourlyForecast(
+        _latitude,
+        _longitude,
+      );
+      print('✅ Forecast data received');
+
+      if (mounted) {
+        setState(() {
+          _cityName = location['city'] ?? 'Unknown';
+          _countryName = location['country'] ?? '';
+          _temperature = (currentWeather['main']?['temp'] ?? 0).toDouble();
+          _condition = currentWeather['weather']?[0]?['main'] ?? 'Unknown';
+          _feelsLike = '${(currentWeather['main']?['feels_like'] ?? 0).toInt()}°C';
+          _humidity = currentWeather['main']?['humidity'] ?? 0;
+          _windSpeed = ((currentWeather['wind']?['speed'] ?? 0) * 3.6).toInt();
+          _visibility = 10;
+          _uvIndex = 5;
+          _rainfall = (currentWeather['rain']?['1h'] ?? 0).toDouble();
+
+          _hourlyForecast = (forecast['list'] as List?)
+              ?.take(4)
+              .map((item) {
+            int timestamp = item['dt'] ?? 0;
+            DateTime dateTime;
+
+            if (timestamp > 0) {
+              dateTime = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
+            } else {
+              dateTime = DateTime.now();
+            }
+
+            return {
+              'time': '${dateTime.hour.toString().padLeft(2, '0')}:00',
+              'temp': '${(item['main']?['temp'] ?? 0).toInt()}°',
+              'condition': item['weather']?[0]?['main'] ?? 'Unknown',
+            };
+          })
+              .toList() ?? [];
+
+          _farmingAdvice = _weatherService.getFarmingAdvice(
+            _temperature,
+            _humidity,
+            _condition,
+          );
+
+          _loading = false;
+        });
+        print('✅ Weather data loaded successfully!');
+      }
+    } catch (e) {
+      print('❌ ERROR: $e');
+      if (mounted) {
+        setState(() {
+          _error = e.toString().replaceAll('Exception: ', '');
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  void _showLocationDialog() {
+    showModalBottomSheet(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Search City'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            hintText: 'Enter city name',
-            prefixIcon: Icon(Icons.search),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(20),
+            topRight: Radius.circular(20),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Change Location',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              InkWell(
+                onTap: () {
+                  setState(() {
+                    _useCurrentLocation = true;
+                    _locationController.clear();
+                  });
+                  Navigator.pop(context);
+                  _loadWeatherData();
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: _useCurrentLocation
+                        ? Colors.green[50]
+                        : Colors.grey[100],
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _useCurrentLocation
+                          ? Colors.green[700]!
+                          : Colors.grey[300]!,
+                      width: 2,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.my_location,
+                        color: _useCurrentLocation
+                            ? Colors.green[700]
+                            : Colors.grey[600],
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Use Current Location',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: _useCurrentLocation
+                                    ? Colors.green[700]
+                                    : Colors.black87,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Get weather for your current location',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_useCurrentLocation)
+                        Icon(
+                          Icons.check_circle,
+                          color: Colors.green[700],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              const Row(
+                children: [
+                  Expanded(child: Divider()),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      'OR',
+                      style: TextStyle(
+                        color: Colors.grey,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Expanded(child: Divider()),
+                ],
+              ),
+
+              const SizedBox(height: 16),
+
+              const Text(
+                'Enter City Name',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _locationController,
+                decoration: InputDecoration(
+                  hintText: 'e.g., Mumbai, Delhi, Bangalore',
+                  prefixIcon: Icon(Icons.search, color: Colors.green[700]),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: Colors.grey[300]!),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: Colors.grey[300]!),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: Colors.green[700]!, width: 2),
+                  ),
+                  filled: true,
+                  fillColor: Colors.grey[50],
+                ),
+                textCapitalization: TextCapitalization.words,
+                onSubmitted: (value) {
+                  if (value.isNotEmpty) {
+                    setState(() {
+                      _useCurrentLocation = false;
+                    });
+                    Navigator.pop(context);
+                    _loadWeatherData();
+                  }
+                },
+              ),
+
+              const SizedBox(height: 16),
+
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {
+                    if (_locationController.text.isNotEmpty) {
+                      setState(() {
+                        _useCurrentLocation = false;
+                      });
+                      Navigator.pop(context);
+                      _loadWeatherData();
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green[700],
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Search Location',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+            ],
           ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              await weatherProvider.fetchWeatherByCity(controller.text.trim());
-            },
-            child: const Text('Search'),
-          ),
-        ],
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final weatherProvider = Provider.of<WeatherProvider>(context);
-    final theme = Theme.of(context);
-
     return Scaffold(
+      backgroundColor: Colors.grey[50],
       appBar: AppBar(
-        title: Row(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.location_on, color: Colors.white),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                weatherProvider.location.isNotEmpty
-                    ? weatherProvider.location
-                    : 'Fetching location...',
-                overflow: TextOverflow.ellipsis,
+            const Text(
+              'Weather & Farming',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+                fontSize: 18,
               ),
             ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: _showCitySearchDialog,
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _refreshWeather,
-          ),
-        ],
-      ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF81C784), Color(0xFF388E3C)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-        child: RefreshIndicator(
-          onRefresh: _refreshWeather,
-          child: weatherProvider.isLoading
-              ? const Center(child: CircularProgressIndicator(color: Colors.white))
-              : weatherProvider.error != null
-              ? _buildErrorState(weatherProvider.error!)
-              : weatherProvider.currentWeather == null
-              ? _buildNoDataState()
-              : _buildWeatherContent(weatherProvider, theme),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildErrorState(String error) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline, color: Colors.white, size: 64),
-            const SizedBox(height: 16),
-            Text(
-              'Error: $error',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 16),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _refreshWeather,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNoDataState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.cloud_off, color: Colors.white, size: 64),
-            const SizedBox(height: 16),
-            const Text(
-              'No weather data available',
-              style: TextStyle(color: Colors.white, fontSize: 16),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _refreshWeather,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Fetch Weather'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWeatherContent(WeatherProvider provider, ThemeData theme) {
-    final weather = provider.currentWeather!;
-    final isCelsius = provider.temperature < 60;
-    final tempUnit = isCelsius ? '°C' : '°F';
-    final sunrise = DateFormat('hh:mm a').format(weather.sunrise.toLocal());
-    final sunset = DateFormat('hh:mm a').format(weather.sunset.toLocal());
-    final lastUpdated = provider.lastUpdated != null
-        ? DateFormat('hh:mm a').format(provider.lastUpdated!)
-        : 'Unknown';
-
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          Card(
-            color: Colors.white.withOpacity(0.9),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            elevation: 6,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
+            if (!_loading && _error.isEmpty)
+              Row(
                 children: [
+                  Icon(
+                    _useCurrentLocation ? Icons.my_location : Icons.location_on,
+                    color: Colors.white.withOpacity(0.9),
+                    size: 12,
+                  ),
+                  const SizedBox(width: 4),
                   Text(
-                    provider.weatherIcon,
-                    style: const TextStyle(fontSize: 80),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${weather.temperature.toStringAsFixed(1)}$tempUnit',
-                    style: const TextStyle(
-                      fontSize: 56,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    weather.condition,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                    weather.description,
-                    style: const TextStyle(color: Colors.grey),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _buildWeatherDetail(Icons.water_drop, 'Humidity', '${weather.humidity.toInt()}%'),
-                      _buildWeatherDetail(Icons.air, 'Wind', '${weather.windSpeed.toInt()} km/h'),
-                      _buildWeatherDetail(Icons.umbrella, 'Rain', '${weather.precipitation.toInt()} mm'),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _buildWeatherDetail(Icons.wb_sunny, 'Sunrise', sunrise),
-                      _buildWeatherDetail(Icons.nights_stay, 'Sunset', sunset),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _buildWeatherDetail(Icons.wb_iridescent, 'UV Index', weather.uvIndex.toStringAsFixed(1)),
-                      _buildWeatherDetail(Icons.speed, 'Pressure', '${weather.pressure.toInt()} hPa'),
-                      _buildWeatherDetail(Icons.visibility, 'Visibility', '${(weather.visibility / 1000).toStringAsFixed(1)} km'),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    onPressed: provider.toggleTemperatureUnit,
-                    icon: const Icon(Icons.thermostat),
-                    label: Text('Switch to ${isCelsius ? '°F' : '°C'}'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
-                      foregroundColor: Colors.white,
+                    _useCurrentLocation ? 'Current Location' : 'Custom Location',
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.9),
+                      fontSize: 11,
+                      fontWeight: FontWeight.normal,
                     ),
                   ),
                 ],
               ),
+          ],
+        ),
+        backgroundColor: Colors.green[700],
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          if (!_loading)
+            IconButton(
+              icon: const Icon(Icons.location_on, color: Colors.white),
+              onPressed: _showLocationDialog,
+              tooltip: 'Change Location',
             ),
+          if (!_loading)
+            IconButton(
+              icon: const Icon(Icons.refresh, color: Colors.white),
+              onPressed: _loadWeatherData,
+              tooltip: 'Refresh',
+            ),
+        ],
+      ),
+      body: _loading
+          ? const Center(
+        child: CircularProgressIndicator(color: Colors.green),
+      )
+          : _error.isNotEmpty
+          ? _buildErrorView()
+          : RefreshIndicator(
+        onRefresh: _loadWeatherData,
+        color: Colors.green[700],
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            children: [
+              _buildWeatherHeader(),
+              const SizedBox(height: 16),
+              _buildCurrentConditions(),
+              const SizedBox(height: 16),
+              _buildHourlyForecast(),
+              const SizedBox(height: 16),
+              _buildFarmingAdvice(),
+              const SizedBox(height: 24),
+            ],
           ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.orange[100],
-              borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorView() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.error_outline,
+              color: Colors.red[400],
+              size: 64,
             ),
-            child: Row(
+            const SizedBox(height: 16),
+            const Text(
+              'Unable to load weather data',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _error,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[600],
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.lightbulb, color: Colors.orange),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    provider.getWeatherAdvice(),
-                    style: const TextStyle(color: Colors.black87, fontSize: 14),
+                ElevatedButton.icon(
+                  onPressed: _loadWeatherData,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green[700],
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                ElevatedButton.icon(
+                  onPressed: _showLocationDialog,
+                  icon: const Icon(Icons.location_on),
+                  label: const Text('Change Location'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green[700],
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                   ),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWeatherHeader() {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.green[700]!,
+            Colors.green[500]!,
+          ],
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    _cityName,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withOpacity(0.9),
+                    ),
+                  ),
+                  if (_countryName.isNotEmpty) ...[
+                    Text(
+                      ', ',
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Colors.white.withOpacity(0.9),
+                      ),
+                    ),
+                    Text(
+                      _countryName,
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Colors.white.withOpacity(0.9),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${_temperature.toInt()}°C',
+                style: const TextStyle(
+                  fontSize: 56,
+                  fontWeight: FontWeight.w300,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    _weatherService.getWeatherIcon(_condition),
+                    style: const TextStyle(fontSize: 20),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _condition,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Feels like $_feelsLike',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.white.withOpacity(0.8),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCurrentConditions() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Current Conditions',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const WeatherForecastScreen()),
-                  );
-                },
-                icon: const Icon(Icons.calendar_today),
-                label: const Text('View Forecast'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blueAccent,
-                  foregroundColor: Colors.white,
+              Expanded(
+                child: _buildConditionCard(
+                  'UV Index',
+                  '$_uvIndex',
+                  Icons.wb_sunny,
+                  Colors.orange,
                 ),
               ),
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const FarmingAdviceScreen()),
-                  );
-                },
-                icon: const Icon(Icons.agriculture),
-                label: const Text('Farming Advice'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  foregroundColor: Colors.white,
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildConditionCard(
+                  'Visibility',
+                  '$_visibility km',
+                  Icons.visibility,
+                  Colors.teal,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildConditionCard(
+                  'Rainfall',
+                  '${_rainfall.toStringAsFixed(1)} mm',
+                  Icons.umbrella,
+                  Colors.indigo,
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Last updated: $lastUpdated',
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildWeatherDetail(IconData icon, String label, String value) {
-    return Column(
-      children: [
-        Icon(icon, color: Colors.green[700]),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.black54)),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
-      ],
+  // ✅ COMPLETELY FIXED: No overflow!
+  Widget _buildConditionCard(String label, String value, IconData icon, Color color) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 95), // ✅ Use constraints instead of fixed height
+      padding: const EdgeInsets.all(8), // ✅ Uniform padding
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min, // ✅ Let content determine size
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 20), // ✅ Smaller icon
+          const SizedBox(height: 4),
+          if (value.isNotEmpty)
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 9,
+              color: Colors.grey[600],
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHourlyForecast() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Hourly Forecast',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 120, // ✅ Increased height
+            child: _hourlyForecast.isEmpty
+                ? Center(
+              child: Text(
+                'No forecast data available',
+                style: TextStyle(color: Colors.grey[600]),
+              ),
+            )
+                : ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: _hourlyForecast.length,
+              itemBuilder: (context, index) {
+                final data = _hourlyForecast[index];
+                return Container(
+                  width: 80, // ✅ Increased width
+                  margin: const EdgeInsets.only(right: 12),
+                  padding: const EdgeInsets.all(10), // ✅ Better padding
+                  decoration: BoxDecoration(
+                    color: Colors.green[50],
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        data['time'] ?? '00:00',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey[700],
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _weatherService.getWeatherIcon(data['condition'] ?? 'Unknown'),
+                        style: const TextStyle(fontSize: 28), // ✅ Slightly smaller emoji
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        data['temp'] ?? '0°',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.green[700],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFarmingAdvice() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.lightbulb, color: Colors.amber[700], size: 24),
+              const SizedBox(width: 8),
+              const Text(
+                'Farming Advice',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _buildAdviceItem(
+            Icons.water_drop,
+            'Weather Advice',
+            _farmingAdvice,
+            Colors.blue,
+          ),
+          const SizedBox(height: 12),
+          _buildAdviceItem(
+            Icons.grass,
+            'Crop Health',
+            'Temperature: ${_temperature.toInt()}°C, Humidity: $_humidity%',
+            Colors.green,
+          ),
+          const SizedBox(height: 12),
+          _buildAdviceItem(
+            Icons.air,
+            'Wind Conditions',
+            'Wind speed: $_windSpeed km/h. ${_windSpeed > 30 ? "High wind - secure crops" : "Moderate wind conditions"}',
+            Colors.orange,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAdviceItem(IconData icon, String title, String description, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 24),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  description,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey[700],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

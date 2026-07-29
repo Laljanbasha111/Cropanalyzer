@@ -139,7 +139,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final userEmail = _user?.email ?? '';
 
     return Scaffold(
-      backgroundColor: AppColors.getBackgroundColor(false),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: AppColors.primary,
         title: const Text('Dashboard'),

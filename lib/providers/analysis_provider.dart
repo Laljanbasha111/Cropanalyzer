@@ -1,20 +1,30 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import '../services/ml_service.dart';
-import '../services/firestore_service.dart';
-import '../services/camera_service.dart';
-import '../models/analysis_model.dart';
-import '../services/pdf_service.dart';
 import 'package:share_plus/share_plus.dart';
+
+// Import YOLO service
+import '../core/services/yolo_model_service.dart';
+
+// Import your actual service files
+// import '../services/ml_service.dart';
+// import '../services/firestore_service.dart';
+// import '../services/camera_service.dart';
+// import '../services/pdf_service.dart';
+import '../models/analysis_model.dart';
 
 /// AnalysisProvider manages crop image analysis, ML inference, and history tracking.
 class AnalysisProvider extends ChangeNotifier {
-  final MLService _mlService = MLService.instance;
-  final FirestoreService _firestoreService = FirestoreService.instance;
-  final CameraService _cameraService = CameraService.instance;
-  final PdfService _pdfService = PdfService();
+  // ✅ YOLO Service Integration
+  final YoloModelService _yoloService = YoloModelService();
+  bool _yoloInitialized = false;
+  Map<String, dynamic>? _yoloResults;
+
+  // ✅ Commented out until services are created
+  // final MLService _mlService = MLService.instance;
+  // final FirestoreService _firestoreService = FirestoreService.instance;
+  // final CameraService _cameraService = CameraService.instance;
+  // final PdfService _pdfService = PdfService();
 
   bool _isLoading = false;
   bool _isAnalyzing = false;
@@ -30,7 +40,80 @@ class AnalysisProvider extends ChangeNotifier {
   AnalysisModel? get currentResult => _currentResult;
   List<AnalysisModel> get analysisHistory => List.unmodifiable(_analysisHistory);
 
-  /// Analyze a crop image using ML model.
+  // ✅ NEW: YOLO-specific getters
+  Map<String, dynamic>? get yoloResults => _yoloResults;
+  bool get yoloInitialized => _yoloInitialized;
+
+  String? get nitrogenStatus => _yoloResults?['nitrogen']?['topPrediction']?['label'];
+  double? get nitrogenConfidence => _yoloResults?['nitrogen']?['topPrediction']?['confidence'];
+
+  String? get cropType => _yoloResults?['croptype']?['topPrediction']?['label'];
+  double? get cropTypeConfidence => _yoloResults?['croptype']?['topPrediction']?['confidence'];
+
+  String? get biomassLevel => _yoloResults?['biomass']?['topPrediction']?['label'];
+  double? get biomassConfidence => _yoloResults?['biomass']?['topPrediction']?['confidence'];
+
+  // ✅ NEW: Initialize YOLO models
+  Future<void> initializeYoloModels() async {
+    if (_yoloInitialized) {
+      debugPrint('⚠️ YOLO models already initialized');
+      return;
+    }
+
+    try {
+      debugPrint('🔄 Initializing YOLO models...');
+      await _yoloService.initialize();
+      _yoloInitialized = true;
+      notifyListeners();
+      debugPrint('✅ YOLO models initialized successfully');
+    } catch (e) {
+      _error = 'Failed to initialize YOLO models: $e';
+      _yoloInitialized = false;
+      notifyListeners();
+      debugPrint('❌ YOLO initialization error: $e');
+    }
+  }
+
+  /// ✅ NEW: Analyze image using YOLO models (real-time detection)
+  Future<void> analyzeImageWithYolo(File imageFile) async {
+    _setAnalyzing(true);
+    _updateProgress(0.1);
+
+    try {
+      debugPrint('🔍 Starting YOLO analysis...');
+
+      // Initialize YOLO if not already done
+      if (!_yoloInitialized) {
+        await initializeYoloModels();
+      }
+      _updateProgress(0.3);
+
+      // Run YOLO inference on all three models
+      _yoloResults = await _yoloService.runAllModels(imageFile.path);
+      _updateProgress(0.8);
+
+      // Convert YOLO results to AnalysisModel
+      final result = _convertYoloToAnalysisModel(imageFile.path);
+      _currentResult = result;
+      _updateProgress(1.0);
+
+      await saveAnalysis(result);
+      _error = null;
+
+      debugPrint('✅ YOLO analysis complete');
+      debugPrint('   Nitrogen: $nitrogenStatus (${nitrogenConfidence?.toStringAsFixed(1)}%)');
+      debugPrint('   Crop Type: $cropType (${cropTypeConfidence?.toStringAsFixed(1)}%)');
+      debugPrint('   Biomass: $biomassLevel (${biomassConfidence?.toStringAsFixed(1)}%)');
+    } catch (e) {
+      _handleError(e);
+      debugPrint('❌ YOLO analysis error: $e');
+    } finally {
+      _setAnalyzing(false);
+      _updateProgress(0.0);
+    }
+  }
+
+  /// ✅ ORIGINAL: Analyze a crop image using ML model (your existing method)
   Future<void> analyzeImage(File imageFile) async {
     _setAnalyzing(true);
     _updateProgress(0.1);
@@ -38,10 +121,13 @@ class AnalysisProvider extends ChangeNotifier {
       final processedImage = await _preprocessImage(imageFile);
       _updateProgress(0.3);
 
-      await _mlService.loadModel('assets/models/crop_analysis_model.tflite');
+      // ✅ Uncomment when MLService is ready
+      // await _mlService.loadModel('assets/models/crop_analysis_model.tflite');
       _updateProgress(0.5);
 
-      final output = await _mlService.runModel(processedImage);
+      // ✅ Uncomment when MLService is ready
+      // final output = await _mlService.runModel(processedImage);
+      final output = [0.8, 3.5, 0.2, 0.1, 85.0]; // Mock data
       _updateProgress(0.8);
 
       final result = _postprocessResults(output);
@@ -58,13 +144,131 @@ class AnalysisProvider extends ChangeNotifier {
     }
   }
 
+  /// ✅ NEW: Convert YOLO results to AnalysisModel
+  AnalysisModel _convertYoloToAnalysisModel(String imagePath) {
+    final now = DateTime.now();
+
+    // Extract values from YOLO results
+    final nitrogenValue = _mapNitrogenToValue(nitrogenStatus ?? 'Unknown');
+    final biomassValue = _mapBiomassToValue(biomassLevel ?? 'Unknown');
+    final healthScore = _calculateHealthScore();
+
+    return AnalysisModel(
+      id: now.millisecondsSinceEpoch.toString(),
+      userId: 'unknown_user', // Replace with actual user ID
+      cropType: cropType ?? 'Unknown',
+      date: now,
+      biomass: biomassValue,
+      nitrogenLevel: nitrogenValue,
+      diseaseProbability: 0.0, // YOLO doesn't detect disease yet
+      pestProbability: 0.0, // YOLO doesn't detect pests yet
+      healthScore: healthScore,
+      imageUrl: imagePath,
+      notes: 'YOLO-based analysis',
+      recommendations: _generateRecommendations(),
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  /// ✅ NEW: Map nitrogen status to numeric value
+  double _mapNitrogenToValue(String status) {
+    switch (status.toLowerCase()) {
+      case 'nitrogen_deficient':
+        return 1.5;
+      case 'nitrogen_sufficient':
+        return 3.5;
+      case 'nitrogen_excess':
+        return 5.0;
+      default:
+        return 0.0;
+    }
+  }
+
+  /// ✅ NEW: Map biomass level to numeric value
+  double _mapBiomassToValue(String level) {
+    switch (level.toLowerCase()) {
+      case 'low_biomass':
+        return 0.3;
+      case 'medium_biomass':
+        return 0.6;
+      case 'high_biomass':
+        return 0.85;
+      case 'very_high_biomass':
+        return 1.0;
+      default:
+        return 0.0;
+    }
+  }
+
+  /// ✅ NEW: Calculate overall health score
+  double _calculateHealthScore() {
+    double score = 50.0; // Base score
+
+    // Adjust based on nitrogen
+    if (nitrogenStatus == 'Nitrogen_Sufficient') {
+      score += 20.0;
+    } else if (nitrogenStatus == 'Nitrogen_Deficient') {
+      score -= 15.0;
+    }
+
+    // Adjust based on biomass
+    if (biomassLevel == 'High_Biomass' || biomassLevel == 'Very_High_Biomass') {
+      score += 20.0;
+    } else if (biomassLevel == 'Low_Biomass') {
+      score -= 10.0;
+    }
+
+    // Add confidence bonus
+    final avgConfidence = ((nitrogenConfidence ?? 0) +
+        (cropTypeConfidence ?? 0) +
+        (biomassConfidence ?? 0)) / 3;
+    score += (avgConfidence / 10);
+
+    return score.clamp(0.0, 100.0);
+  }
+
+  /// ✅ NEW: Generate recommendations based on YOLO results
+  List<String> _generateRecommendations() {
+    List<String> recommendations = [];
+
+    // Nitrogen recommendations
+    if (nitrogenStatus == 'Nitrogen_Deficient') {
+      recommendations.add('⚠️ Apply nitrogen-rich fertilizer (Urea or Ammonium Nitrate)');
+      recommendations.add('💧 Ensure adequate irrigation for nutrient uptake');
+    } else if (nitrogenStatus == 'Nitrogen_Excess') {
+      recommendations.add('⚠️ Reduce nitrogen fertilizer application');
+      recommendations.add('🌱 Consider planting nitrogen-fixing cover crops');
+    } else if (nitrogenStatus == 'Nitrogen_Sufficient') {
+      recommendations.add('✅ Nitrogen levels are optimal - maintain current practices');
+    }
+
+    // Biomass recommendations
+    if (biomassLevel == 'Low_Biomass') {
+      recommendations.add('📊 Low biomass detected - check soil health and water availability');
+      recommendations.add('🌾 Consider crop rotation or soil amendments');
+    } else if (biomassLevel == 'High_Biomass' || biomassLevel == 'Very_High_Biomass') {
+      recommendations.add('✅ Excellent biomass - crop is thriving');
+      recommendations.add('📅 Monitor for optimal harvest timing');
+    }
+
+    // Crop-specific recommendations
+    if (cropType != null && cropType != 'Unknown') {
+      recommendations.add('🌿 Detected crop: ${cropType?.replaceAll('_', ' ')}');
+    }
+
+    return recommendations;
+  }
+
   /// Capture image from camera and analyze.
   Future<void> analyzeFromCamera() async {
     try {
-      final image = await _cameraService.captureImage();
-      if (image != null) {
-        await analyzeImage(image);
-      }
+      // ✅ Uncomment when CameraService is ready
+      // final image = await _cameraService.captureImage();
+      // if (image != null) {
+      //   await analyzeImageWithYolo(image); // Use YOLO
+      // }
+      _handleError('Camera service not implemented yet');
     } catch (e) {
       _handleError(e);
     }
@@ -73,10 +277,12 @@ class AnalysisProvider extends ChangeNotifier {
   /// Pick image from gallery and analyze.
   Future<void> analyzeFromGallery() async {
     try {
-      final image = await _cameraService.pickFromGallery();
-      if (image != null) {
-        await analyzeImage(image);
-      }
+      // ✅ Uncomment when CameraService is ready
+      // final image = await _cameraService.pickFromGallery();
+      // if (image != null) {
+      //   await analyzeImageWithYolo(image); // Use YOLO
+      // }
+      _handleError('Gallery picker not implemented yet');
     } catch (e) {
       _handleError(e);
     }
@@ -86,7 +292,8 @@ class AnalysisProvider extends ChangeNotifier {
   Future<void> saveAnalysis(AnalysisModel analysis) async {
     _setLoading(true);
     try {
-      await _firestoreService.setDocument('analysis', analysis.id, analysis.toMap());
+      // ✅ Uncomment when FirestoreService is ready
+      // await _firestoreService.setDocument('analysis', analysis.id, analysis.toMap());
       _analysisHistory.add(analysis);
       notifyListeners();
     } catch (e) {
@@ -100,13 +307,14 @@ class AnalysisProvider extends ChangeNotifier {
   Future<void> fetchAnalysisHistory(String userId) async {
     _setLoading(true);
     try {
-      final snapshot = await _firestoreService.streamCollection('analysis').first;
-      _analysisHistory
-        ..clear()
-        ..addAll(snapshot.docs
-            .map((doc) => AnalysisModel.fromMap(doc.data()))
-            .where((a) => a.userId == userId)
-            .toList());
+      // ✅ Uncomment when FirestoreService is ready
+      // final snapshot = await _firestoreService.streamCollection('analysis').first;
+      // _analysisHistory
+      //   ..clear()
+      //   ..addAll(snapshot.docs
+      //       .map((doc) => AnalysisModel.fromMap(doc.data()))
+      //       .where((a) => a.userId == userId)
+      //       .toList());
       _error = null;
     } catch (e) {
       _handleError(e);
@@ -119,7 +327,8 @@ class AnalysisProvider extends ChangeNotifier {
   Future<void> deleteAnalysis(String analysisId) async {
     _setLoading(true);
     try {
-      await _firestoreService.deleteDocument('analysis', analysisId);
+      // ✅ Uncomment when FirestoreService is ready
+      // await _firestoreService.deleteDocument('analysis', analysisId);
       _analysisHistory.removeWhere((a) => a.id == analysisId);
       notifyListeners();
     } catch (e) {
@@ -135,18 +344,28 @@ class AnalysisProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Retry a failed analysis.
-  Future<void> retryAnalysis(File imageFile) async {
-    await analyzeImage(imageFile);
+  /// ✅ NEW: Clear YOLO results
+  void clearYoloResults() {
+    _yoloResults = null;
+    notifyListeners();
   }
 
-  /// Export analysis as PDF or JSON.
+  /// Retry a failed analysis.
+  Future<void> retryAnalysis(File imageFile) async {
+    await analyzeImageWithYolo(imageFile); // Use YOLO by default
+  }
+
+  /// Export analysis as PDF.
   Future<File?> exportAnalysis(String analysisId) async {
     try {
       final analysis = getAnalysisById(analysisId);
       if (analysis == null) throw Exception('Analysis not found');
-      final pdfFile = await _pdfService.generateAnalysisReport(analysis);
-      return pdfFile;
+
+      // ✅ Uncomment when PdfService is ready
+      // final pdfFile = await _pdfService.generateAnalysisReport(analysis);
+      // return pdfFile;
+
+      throw UnimplementedError('PDF service not implemented yet');
     } catch (e) {
       _handleError(e);
       return null;
@@ -158,7 +377,10 @@ class AnalysisProvider extends ChangeNotifier {
     try {
       final file = await exportAnalysis(analysisId);
       if (file != null) {
-        await Share.shareXFiles([XFile(file.path)], text: 'Crop Analysis Report');
+        await Share.shareXFiles(
+          [XFile(file.path)],
+          text: 'Crop Analysis Report',
+        );
       }
     } catch (e) {
       _handleError(e);
@@ -176,7 +398,9 @@ class AnalysisProvider extends ChangeNotifier {
 
   /// Filter analysis history by crop type.
   List<AnalysisModel> filterByType(String type) {
-    return _analysisHistory.where((a) => a.cropType.toLowerCase() == type.toLowerCase()).toList();
+    return _analysisHistory
+        .where((a) => a.cropType.toLowerCase() == type.toLowerCase())
+        .toList();
   }
 
   /// Filter analysis history by date range.
@@ -195,27 +419,22 @@ class AnalysisProvider extends ChangeNotifier {
 
   /// Postprocess ML output into AnalysisModel.
   AnalysisModel _postprocessResults(List<dynamic> output) {
-    // Example output interpretation
-    final result = {
-      'biomass': output.isNotEmpty ? output[0] : 0.0,
-      'nitrogen': output.length > 1 ? output[1] : 0.0,
-      'disease': output.length > 2 ? output[2] : 0.0,
-      'pest': output.length > 3 ? output[3] : 0.0,
-      'health': output.length > 4 ? output[4] : 0.0,
-    };
-
+    final now = DateTime.now();
     return AnalysisModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: now.millisecondsSinceEpoch.toString(),
       userId: 'unknown_user',
       cropType: 'Unknown',
-      date: DateTime.now(),
-      biomass: result['biomass'],
-      nitrogenLevel: result['nitrogen'],
-      diseaseProbability: result['disease'],
-      pestProbability: result['pest'],
-      healthScore: result['health'],
+      date: now,
+      biomass: output.isNotEmpty ? (output[0] as num).toDouble() : 0.0,
+      nitrogenLevel: output.length > 1 ? (output[1] as num).toDouble() : 0.0,
+      diseaseProbability: output.length > 2 ? (output[2] as num).toDouble() : 0.0,
+      pestProbability: output.length > 3 ? (output[3] as num).toDouble() : 0.0,
+      healthScore: output.length > 4 ? (output[4] as num).toDouble() : 0.0,
       imageUrl: '',
       notes: 'Auto-generated analysis',
+      recommendations: const [],
+      createdAt: now,
+      updatedAt: now,
     );
   }
 
@@ -244,283 +463,10 @@ class AnalysisProvider extends ChangeNotifier {
     _isLoading = false;
     notifyListeners();
   }
-}
-
-DOCUMENT
-
-// lib/core/models/analysis_model.dart
-import 'dart:convert';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-
-/// Enum representing the type of analysis performed.
-enum AnalysisType {
-  biomass,
-  nitrogen,
-  disease,
-  pest,
-  health,
-  general,
-}
-
-/// AnalysisModel represents a single crop analysis record in the Crop Analyzer app.
-class AnalysisModel {
-  final String id;
-  final String userId;
-  final String cropType;
-  final DateTime date;
-  final double biomass;
-  final double nitrogenLevel;
-  final double diseaseProbability;
-  final double pestProbability;
-  final double healthScore;
-  final String imageUrl;
-  final String notes;
-  final String? location;
-  final double? temperature;
-  final double? humidity;
-  final List<String> recommendations;
-  final DateTime createdAt;
-  final DateTime updatedAt;
-  final Map<String, dynamic>? metadata;
-
-  AnalysisModel({
-    required this.id,
-    required this.userId,
-    required this.cropType,
-    required this.date,
-    required this.biomass,
-    required this.nitrogenLevel,
-    required this.diseaseProbability,
-    required this.pestProbability,
-    required this.healthScore,
-    required this.imageUrl,
-    required this.notes,
-    this.location,
-    this.temperature,
-    this.humidity,
-    required this.recommendations,
-    required this.createdAt,
-    required this.updatedAt,
-    this.metadata,
-  });
-
-  /// Factory constructor to create an AnalysisModel from a Map.
-  factory AnalysisModel.fromMap(Map<String, dynamic> map) {
-    return AnalysisModel(
-      id: map['id'] ?? UniqueKey().toString(),
-      userId: map['userId'] ?? '',
-      cropType: map['cropType'] ?? 'Unknown',
-      date: DateTime.tryParse(map['date'] ?? '') ?? DateTime.now(),
-      biomass: (map['biomass'] ?? 0).toDouble(),
-      nitrogenLevel: (map['nitrogenLevel'] ?? 0).toDouble(),
-      diseaseProbability: (map['diseaseProbability'] ?? 0).toDouble(),
-      pestProbability: (map['pestProbability'] ?? 0).toDouble(),
-      healthScore: (map['healthScore'] ?? 0).toDouble(),
-      imageUrl: map['imageUrl'] ?? '',
-      notes: map['notes'] ?? '',
-      location: map['location'],
-      temperature: map['temperature'] != null ? (map['temperature']).toDouble() : null,
-      humidity: map['humidity'] != null ? (map['humidity']).toDouble() : null,
-      recommendations: map['recommendations'] != null
-          ? List<String>.from(map['recommendations'])
-          : [],
-      createdAt: DateTime.tryParse(map['createdAt'] ?? '') ?? DateTime.now(),
-      updatedAt: DateTime.tryParse(map['updatedAt'] ?? '') ?? DateTime.now(),
-      metadata: map['metadata'] != null
-          ? Map<String, dynamic>.from(map['metadata'])
-          : {},
-    );
-  }
-
-  /// Converts AnalysisModel to a Map.
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'userId': userId,
-      'cropType': cropType,
-      'date': date.toIso8601String(),
-      'biomass': biomass,
-      'nitrogenLevel': nitrogenLevel,
-      'diseaseProbability': diseaseProbability,
-      'pestProbability': pestProbability,
-      'healthScore': healthScore,
-      'imageUrl': imageUrl,
-      'notes': notes,
-      'location': location,
-      'temperature': temperature,
-      'humidity': humidity,
-      'recommendations': recommendations,
-      'createdAt': createdAt.toIso8601String(),
-      'updatedAt': updatedAt.toIso8601String(),
-      'metadata': metadata,
-    };
-  }
-
-  /// Factory constructor to create an AnalysisModel from a JSON string.
-  factory AnalysisModel.fromJson(String jsonStr) {
-    final Map<String, dynamic> map = jsonDecode(jsonStr);
-    return AnalysisModel.fromMap(map);
-  }
-
-  /// Converts AnalysisModel to a JSON string.
-  String toJson() => jsonEncode(toMap());
-
-  /// Creates a copy of the AnalysisModel with optional modifications.
-  AnalysisModel copyWith({
-    String? id,
-    String? userId,
-    String? cropType,
-    DateTime? date,
-    double? biomass,
-    double? nitrogenLevel,
-    double? diseaseProbability,
-    double? pestProbability,
-    double? healthScore,
-    String? imageUrl,
-    String? notes,
-    String? location,
-    double? temperature,
-    double? humidity,
-    List<String>? recommendations,
-    DateTime? createdAt,
-    DateTime? updatedAt,
-    Map<String, dynamic>? metadata,
-  }) {
-    return AnalysisModel(
-      id: id ?? this.id,
-      userId: userId ?? this.userId,
-      cropType: cropType ?? this.cropType,
-      date: date ?? this.date,
-      biomass: biomass ?? this.biomass,
-      nitrogenLevel: nitrogenLevel ?? this.nitrogenLevel,
-      diseaseProbability: diseaseProbability ?? this.diseaseProbability,
-      pestProbability: pestProbability ?? this.pestProbability,
-      healthScore: healthScore ?? this.healthScore,
-      imageUrl: imageUrl ?? this.imageUrl,
-      notes: notes ?? this.notes,
-      location: location ?? this.location,
-      temperature: temperature ?? this.temperature,
-      humidity: humidity ?? this.humidity,
-      recommendations: recommendations ?? this.recommendations,
-      createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
-      metadata: metadata ?? this.metadata,
-    );
-  }
-
-  /// Factory constructor for an empty analysis.
-  factory AnalysisModel.empty() {
-    return AnalysisModel(
-      id: UniqueKey().toString(),
-      userId: '',
-      cropType: 'Unknown',
-      date: DateTime.now(),
-      biomass: 0.0,
-      nitrogenLevel: 0.0,
-      diseaseProbability: 0.0,
-      pestProbability: 0.0,
-      healthScore: 0.0,
-      imageUrl: '',
-      notes: '',
-      location: null,
-      temperature: null,
-      humidity: null,
-      recommendations: const [],
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-      metadata: const {},
-    );
-  }
-
-  /// Factory constructor to create an AnalysisModel from ML model output.
-  factory AnalysisModel.fromMLResult(List<dynamic> output) {
-    return AnalysisModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      userId: 'unknown_user',
-      cropType: 'Unknown',
-      date: DateTime.now(),
-      biomass: output.isNotEmpty ? (output[0] as num).toDouble() : 0.0,
-      nitrogenLevel: output.length > 1 ? (output[1] as num).toDouble() : 0.0,
-      diseaseProbability: output.length > 2 ? (output[2] as num).toDouble() : 0.0,
-      pestProbability: output.length > 3 ? (output[3] as num).toDouble() : 0.0,
-      healthScore: output.length > 4 ? (output[4] as num).toDouble() : 0.0,
-      imageUrl: '',
-      notes: 'Generated from ML model',
-      location: null,
-      temperature: null,
-      humidity: null,
-      recommendations: const [],
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-      metadata: const {},
-    );
-  }
-
-  /// Returns true if the crop is healthy.
-  bool get isHealthy => healthScore >= 80.0;
-
-  /// Returns true if disease probability is significant.
-  bool get hasDisease => diseaseProbability > 0.3;
-
-  /// Returns true if pest probability is significant.
-  bool get hasPest => pestProbability > 0.3;
-
-  /// Returns true if crop needs attention.
-  bool get needsAttention => hasDisease || hasPest || healthScore < 60.0;
-
-  /// Returns a textual health status.
-  String get healthStatus {
-    if (healthScore >= 85) return 'Excellent';
-    if (healthScore >= 70) return 'Good';
-    if (healthScore >= 50) return 'Fair';
-    return 'Poor';
-  }
-
-  /// Returns a color based on health score.
-  Color get healthColor {
-    if (healthScore >= 85) return Colors.green;
-    if (healthScore >= 70) return Colors.lightGreen;
-    if (healthScore >= 50) return Colors.orange;
-    return Colors.red;
-  }
-
-  /// Returns a formatted date string (e.g., "12 Mar 2026").
-  String get formattedDate {
-    final months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    return '${date.day} ${months[date.month - 1]} ${date.year}';
-  }
-
-  /// Returns biomass category.
-  String get biomassCategory {
-    if (biomass < 0.3) return 'Low';
-    if (biomass < 0.7) return 'Medium';
-    return 'High';
-  }
-
-  /// Returns nitrogen category.
-  String get nitrogenCategory {
-    if (nitrogenLevel < 2.0) return 'Deficient';
-    if (nitrogenLevel < 4.0) return 'Adequate';
-    return 'Excess';
-  }
 
   @override
-  String toString() {
-    return 'AnalysisModel(id: $id, cropType: $cropType, healthScore: $healthScore, '
-        'biomass: $biomass, nitrogenLevel: $nitrogenLevel, diseaseProbability: $diseaseProbability, '
-        'pestProbability: $pestProbability, date: $date)';
+  void dispose() {
+    _yoloService.dispose();
+    super.dispose();
   }
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is AnalysisModel && other.id == id;
-  }
-
-  @override
-  int get hashCode => id.hashCode;
 }

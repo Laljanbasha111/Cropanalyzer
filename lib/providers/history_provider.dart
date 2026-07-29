@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../services/firestore_service.dart';
+import '../core/services/firestore_service.dart';
 import '../models/analysis_model.dart';
 
 /// HistoryProvider manages crop analysis history, filtering, sorting, pagination,
 /// caching, and statistics for the Crop Analyzer app.
 class HistoryProvider extends ChangeNotifier {
-  final FirestoreService _firestoreService = FirestoreService.instance;
+  final FirestoreService _firestoreService = FirestoreService();
 
   bool _isLoading = false;
   String? _error;
@@ -42,18 +42,18 @@ class HistoryProvider extends ChangeNotifier {
   Future<void> fetchHistory(String userId) async {
     _setLoading(true);
     try {
-      final snapshot = await _firestoreService.getCollection('analysis');
-      final allData = snapshot.docs
-          .map((doc) => AnalysisModel.fromMap(doc.data()))
+      final allData = await _firestoreService.getAllDocuments('analysis');
+      final userAnalyses = allData
+          .map((doc) => AnalysisModel.fromMap(doc))
           .where((a) => a.userId == userId)
           .toList();
 
       _historyList
         ..clear()
-        ..addAll(allData);
+        ..addAll(userAnalyses);
       _applyFilters();
       _applySorting();
-      _cacheHistory();
+      await _cacheHistory();
       _error = null;
       _hasMore = _historyList.length > _pageSize;
     } catch (e) {
@@ -101,7 +101,7 @@ class HistoryProvider extends ChangeNotifier {
     _historyList.insert(0, analysis);
     _applyFilters();
     _applySorting();
-    await _firestoreService.setDocument('analysis', analysis.id, analysis.toMap());
+    await _firestoreService.addDocument('analysis', analysis.toMap());
     await _cacheHistory();
     notifyListeners();
   }

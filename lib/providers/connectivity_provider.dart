@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:internet_connection_checker/internet_connection_checker.dart';
+import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 
 /// Enum representing the type of network connection.
 enum ConnectionType { wifi, mobile, ethernet, none }
@@ -10,10 +10,10 @@ enum ConnectionType { wifi, mobile, ethernet, none }
 /// ConnectivityProvider manages real-time network connectivity and internet access status.
 class ConnectivityProvider extends ChangeNotifier {
   final Connectivity _connectivity = Connectivity();
-  final InternetConnectionChecker _internetChecker = InternetConnectionChecker();
+  final InternetConnection _internetChecker = InternetConnection();
 
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
-  StreamSubscription<InternetConnectionStatus>? _internetSubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  StreamSubscription<InternetStatus>? _internetSubscription;
 
   bool _isConnected = false;
   bool _hasInternetAccess = false;
@@ -50,7 +50,7 @@ class ConnectivityProvider extends ChangeNotifier {
   /// Verify actual internet access.
   Future<void> checkInternetAccess() async {
     try {
-      final hasAccess = await _internetChecker.hasConnection;
+      final hasAccess = await _internetChecker.hasInternetAccess;
       _hasInternetAccess = hasAccess;
       _lastCheckedTime = DateTime.now();
       _notifyConnectionStatus();
@@ -65,7 +65,7 @@ class ConnectivityProvider extends ChangeNotifier {
         _connectivity.onConnectivityChanged.listen(_handleConnectionChange);
     _internetSubscription =
         _internetChecker.onStatusChange.listen((status) {
-          final hasAccess = status == InternetConnectionStatus.connected;
+          final hasAccess = status == InternetStatus.connected;
           if (_hasInternetAccess != hasAccess) {
             _hasInternetAccess = hasAccess;
             _lastCheckedTime = DateTime.now();
@@ -114,35 +114,35 @@ class ConnectivityProvider extends ChangeNotifier {
   void showConnectionRestoredSnackbar(BuildContext context) {
     if (isOnline) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Connection restored'),
+        const SnackBar(
+          content: Text('Connection restored'),
           backgroundColor: Colors.green,
-          duration: const Duration(seconds: 2),
+          duration: Duration(seconds: 2),
         ),
       );
     }
   }
 
   /// Handle connectivity result changes.
-  Future<void> _handleConnectionChange(ConnectivityResult result) async {
-    switch (result) {
-      case ConnectivityResult.wifi:
+  Future<void> _handleConnectionChange(List<ConnectivityResult> results) async {
+    if (results.isEmpty || results.contains(ConnectivityResult.none)) {
+      _setConnectionType(ConnectionType.none);
+      _setConnected(false);
+    } else {
+      // Priority: WiFi > Ethernet > Mobile
+      if (results.contains(ConnectivityResult.wifi)) {
         _setConnectionType(ConnectionType.wifi);
         _setConnected(true);
-        break;
-      case ConnectivityResult.mobile:
-        _setConnectionType(ConnectionType.mobile);
-        _setConnected(true);
-        break;
-      case ConnectivityResult.ethernet:
+      } else if (results.contains(ConnectivityResult.ethernet)) {
         _setConnectionType(ConnectionType.ethernet);
         _setConnected(true);
-        break;
-      case ConnectivityResult.none:
-      default:
+      } else if (results.contains(ConnectivityResult.mobile)) {
+        _setConnectionType(ConnectionType.mobile);
+        _setConnected(true);
+      } else {
         _setConnectionType(ConnectionType.none);
         _setConnected(false);
-        break;
+      }
     }
     await checkInternetAccess();
     _logConnectionChange();

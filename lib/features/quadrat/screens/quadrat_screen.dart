@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../app/theme/app_colors.dart';
 
 /// Quadrat Screen for Crop Analyzer app.
@@ -18,17 +19,96 @@ class QuadratScreen extends StatefulWidget {
 }
 
 class _QuadratScreenState extends State<QuadratScreen> {
-  late String? _imagePath;
+  String? _imagePath;
   Rect? _quadratRect;
   bool _isDragging = false;
   Offset? _dragStart;
   Rect? _initialRect;
   final double _handleRadius = 12.0;
+  bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
     _imagePath = widget.extra?['imagePath'] as String?;
+
+    // ✅ If no image path provided, open camera automatically
+    if (_imagePath == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _captureImage();
+      });
+    }
+  }
+
+  /// ✅ NEW: Capture image from camera
+  Future<void> _captureImage() async {
+    try {
+      final ImagePicker picker = ImagePicker();
+      final XFile? photo = await picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+        preferredCameraDevice: CameraDevice.rear,
+      );
+
+      if (photo != null) {
+        setState(() {
+          _imagePath = photo.path;
+        });
+        debugPrint('✅ Image captured: ${photo.path}');
+      } else {
+        // User cancelled - go back
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Image capture cancelled'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          context.pop();
+        }
+      }
+    } catch (e) {
+      debugPrint('❌ Error capturing image: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error capturing image: $e'),
+            backgroundColor: Colors.red,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        context.pop();
+      }
+    }
+  }
+
+  /// ✅ NEW: Pick image from gallery
+  Future<void> _pickImageFromGallery() async {
+    try {
+      final ImagePicker picker = ImagePicker();
+      final XFile? photo = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+      );
+
+      if (photo != null) {
+        setState(() {
+          _imagePath = photo.path;
+        });
+        debugPrint('✅ Image selected from gallery: ${photo.path}');
+      }
+    } catch (e) {
+      debugPrint('❌ Error picking image: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error selecting image: $e'),
+            backgroundColor: Colors.red,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   /// Resets quadrat to default centered position.
@@ -93,31 +173,91 @@ class _QuadratScreenState extends State<QuadratScreen> {
     });
   }
 
-  /// Navigates to analysis screen with quadrat data.
+  /// ✅ FIXED: Navigates to loading screen with proper validation
   void _analyzeImage() {
-    if (_imagePath == null || _quadratRect == null) {
+    // Validate image path
+    if (_imagePath == null || _imagePath!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please select a valid area before analyzing.'),
+          content: Text('No image selected. Please capture or select an image.'),
           backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
         ),
       );
       return;
     }
 
-    context.go('/analysis', extra: {
-      'imagePath': _imagePath,
-      'quadrat': {
-        'left': _quadratRect!.left,
-        'top': _quadratRect!.top,
-        'right': _quadratRect!.right,
-        'bottom': _quadratRect!.bottom,
-      },
+    // Validate quadrat
+    if (_quadratRect == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select a valid area before analyzing.'),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    // ✅ FIXED: Navigate to loading screen with imagePath as String
+    debugPrint('🚀 Navigating to loading with imagePath: $_imagePath');
+
+    setState(() {
+      _isLoading = true;
     });
+
+    // Navigate to loading screen
+    context.push('/loading', extra: _imagePath!);
+  }
+
+  /// ✅ NEW: Show image source selection dialog
+  void _showImageSourceDialog() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Select Image Source',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 20),
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: AppColors.primary),
+              title: const Text('Camera'),
+              onTap: () {
+                Navigator.pop(context);
+                _captureImage();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: AppColors.primary),
+              title: const Text('Gallery'),
+              onTap: () {
+                Navigator.pop(context);
+                _pickImageFromGallery();
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    // ✅ FIXED: Show loading state while capturing image
     if (_imagePath == null) {
       return Scaffold(
         backgroundColor: Colors.black,
@@ -129,11 +269,37 @@ class _QuadratScreenState extends State<QuadratScreen> {
             onPressed: () => context.pop(),
           ),
         ),
-        body: const Center(
-          child: Text(
-            'No image found.\nPlease go back and select an image.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70, fontSize: 16),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const CircularProgressIndicator(
+                color: AppColors.primary,
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Opening camera...',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 16,
+                ),
+              ),
+              const SizedBox(height: 40),
+              ElevatedButton.icon(
+                onPressed: _showImageSourceDialog,
+                icon: const Icon(Icons.photo),
+                label: const Text('Choose Image Source'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -148,8 +314,21 @@ class _QuadratScreenState extends State<QuadratScreen> {
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => context.pop(),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.photo_library, color: Colors.white),
+            onPressed: _showImageSourceDialog,
+            tooltip: 'Change Image',
+          ),
+        ],
       ),
-      body: LayoutBuilder(
+      body: _isLoading
+          ? const Center(
+        child: CircularProgressIndicator(
+          color: AppColors.primary,
+        ),
+      )
+          : LayoutBuilder(
         builder: (context, constraints) {
           final Size size = Size(constraints.maxWidth, constraints.maxHeight);
           _quadratRect ??= Rect.fromLTWH(
@@ -184,20 +363,23 @@ class _QuadratScreenState extends State<QuadratScreen> {
                 top: 16,
                 left: 0,
                 right: 0,
-                child: const Center(
-                  child: Text(
-                    'Drag corners to adjust the analysis area',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      shadows: [
-                        Shadow(
-                          color: Colors.black54,
-                          blurRadius: 4,
-                          offset: Offset(1, 1),
-                        ),
-                      ],
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Text(
+                      'Drag corners to adjust the analysis area',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
@@ -213,17 +395,18 @@ class _QuadratScreenState extends State<QuadratScreen> {
                     Expanded(
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.primary, width: 2),
+                          side: const BorderSide(color: Colors.white, width: 2),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                           padding: const EdgeInsets.symmetric(vertical: 14),
+                          backgroundColor: Colors.black.withValues(alpha: 0.5),
                         ),
                         onPressed: () => _resetQuadrat(size),
                         child: const Text(
                           'Reset',
                           style: TextStyle(
-                            color: AppColors.primary,
+                            color: Colors.white,
                             fontWeight: FontWeight.w600,
                             fontSize: 16,
                           ),
@@ -286,8 +469,15 @@ class _QuadratScreenState extends State<QuadratScreen> {
           height: _handleRadius * 2,
           decoration: BoxDecoration(
             color: Colors.white,
-            border: Border.all(color: AppColors.primary, width: 2),
+            border: Border.all(color: AppColors.primary, width: 3),
             shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.3),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
         ),
       ),
@@ -305,7 +495,7 @@ class QuadratPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final Paint overlayPaint = Paint()
-      ..color = Colors.black.withOpacity(0.4)
+      ..color = Colors.black.withValues(alpha: 0.5)
       ..style = PaintingStyle.fill;
 
     final Path overlayPath = Path()..addRect(Rect.fromLTWH(0, 0, size.width, size.height));
@@ -319,6 +509,36 @@ class QuadratPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
 
     canvas.drawRect(rect, borderPaint);
+
+    // Draw grid lines
+    final Paint gridPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.3)
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+
+    // Vertical lines
+    canvas.drawLine(
+      Offset(rect.left + rect.width / 3, rect.top),
+      Offset(rect.left + rect.width / 3, rect.bottom),
+      gridPaint,
+    );
+    canvas.drawLine(
+      Offset(rect.left + 2 * rect.width / 3, rect.top),
+      Offset(rect.left + 2 * rect.width / 3, rect.bottom),
+      gridPaint,
+    );
+
+    // Horizontal lines
+    canvas.drawLine(
+      Offset(rect.left, rect.top + rect.height / 3),
+      Offset(rect.right, rect.top + rect.height / 3),
+      gridPaint,
+    );
+    canvas.drawLine(
+      Offset(rect.left, rect.top + 2 * rect.height / 3),
+      Offset(rect.right, rect.top + 2 * rect.height / 3),
+      gridPaint,
+    );
   }
 
   @override

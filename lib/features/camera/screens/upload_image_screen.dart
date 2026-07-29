@@ -85,7 +85,7 @@ class _UploadImageScreenState extends State<UploadImageScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.getBackgroundColor(false),
+      backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
         backgroundColor: AppColors.primary,
         title: const Text('Upload Image'),

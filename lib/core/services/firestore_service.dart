@@ -16,7 +16,9 @@ class QueryFilter {
 
 class FirestoreService {
   static final FirestoreService _instance = FirestoreService._internal();
+
   factory FirestoreService() => _instance;
+
   FirestoreService._internal();
 
   late FirebaseFirestore _firestore;
@@ -35,9 +37,10 @@ class FirestoreService {
 
   FirebaseFirestore get firestore => _firestore;
 
-  // -------------------- Generic CRUD Operations --------------------
+// -------------------- Generic CRUD Operations --------------------
 
-  Future<String?> addDocument(String collection, Map<String, dynamic> data) async {
+  Future<String?> addDocument(String collection,
+      Map<String, dynamic> data) async {
     try {
       final docRef = await _firestore.collection(collection).add({
         ...data,
@@ -59,7 +62,8 @@ class FirestoreService {
     }
   }
 
-  Future<bool> updateDocument(String collection, String docId, Map<String, dynamic> data) async {
+  Future<bool> updateDocument(String collection, String docId,
+      Map<String, dynamic> data) async {
     try {
       await _firestore.collection(collection).doc(docId).update({
         ...data,
@@ -85,7 +89,10 @@ class FirestoreService {
   Future<List<Map<String, dynamic>>> getAllDocuments(String collection) async {
     try {
       final snapshot = await _firestore.collection(collection).get();
-      return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+      return snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {'id': doc.id, ...data};
+      }).toList();
     } catch (e) {
       debugPrint('Error getting all documents: $e');
       return [];
@@ -100,15 +107,18 @@ class FirestoreService {
     return _firestore.collection(collection).snapshots();
   }
 
-  Future<List<Map<String, dynamic>>> queryDocuments(
-      String collection, Map<String, dynamic> filters) async {
+  Future<List<Map<String, dynamic>>> queryDocuments(String collection,
+      Map<String, dynamic> filters) async {
     try {
       Query query = _firestore.collection(collection);
       filters.forEach((key, value) {
         query = query.where(key, isEqualTo: value);
       });
       final snapshot = await query.get();
-      return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {'id': doc.id, ...data};
+      }).toList();
     } catch (e) {
       debugPrint('Error querying documents: $e');
       return [];
@@ -136,7 +146,8 @@ class FirestoreService {
     }
   }
 
-  Future<void> runTransaction(Future<void> Function(Transaction) transactionHandler) async {
+  Future<void> runTransaction(
+      Future<void> Function(Transaction) transactionHandler) async {
     try {
       await _firestore.runTransaction(transactionHandler);
     } catch (e) {
@@ -144,7 +155,7 @@ class FirestoreService {
     }
   }
 
-  // -------------------- User Operations --------------------
+// -------------------- User Operations --------------------
 
   Future<void> createUser(String userId, Map<String, dynamic> userData) async {
     await _firestore.collection('users').doc(userId).set({
@@ -165,7 +176,7 @@ class FirestoreService {
     await deleteDocument('users', userId);
   }
 
-  // -------------------- Crop Operations --------------------
+// -------------------- Crop Operations --------------------
 
   Future<String?> addCrop(Map<String, dynamic> cropData) async {
     return await addDocument('crops', cropData);
@@ -191,7 +202,7 @@ class FirestoreService {
     return await queryDocuments('crops', {'fieldId': fieldId});
   }
 
-  // -------------------- Disease Operations --------------------
+// -------------------- Disease Operations --------------------
 
   Future<String?> addDiseaseRecord(Map<String, dynamic> diseaseData) async {
     return await addDocument('diseases', diseaseData);
@@ -201,7 +212,8 @@ class FirestoreService {
     return await getDocument('diseases', diseaseId);
   }
 
-  Future<void> updateDiseaseRecord(String diseaseId, Map<String, dynamic> data) async {
+  Future<void> updateDiseaseRecord(String diseaseId,
+      Map<String, dynamic> data) async {
     await updateDocument('diseases', diseaseId, data);
   }
 
@@ -213,7 +225,7 @@ class FirestoreService {
     return await queryDocuments('diseases', {'userId': userId});
   }
 
-  // -------------------- Field Operations --------------------
+// -------------------- Field Operations --------------------
 
   Future<String?> addField(Map<String, dynamic> fieldData) async {
     return await addDocument('fields', fieldData);
@@ -223,7 +235,8 @@ class FirestoreService {
     return await getDocument('fields', fieldId);
   }
 
-  Future<void> updateField(String fieldId, Map<String, dynamic> fieldData) async {
+  Future<void> updateField(String fieldId,
+      Map<String, dynamic> fieldData) async {
     await updateDocument('fields', fieldId, fieldData);
   }
 
@@ -235,7 +248,7 @@ class FirestoreService {
     return await queryDocuments('fields', {'userId': userId});
   }
 
-  // -------------------- Analysis Operations --------------------
+// -------------------- Analysis Operations --------------------
 
   Future<String?> addAnalysis(Map<String, dynamic> analysisData) async {
     return await addDocument('analyses', analysisData);
@@ -253,22 +266,28 @@ class FirestoreService {
     await deleteDocument('analyses', analysisId);
   }
 
-  // -------------------- Query Operations --------------------
+// -------------------- Query Operations --------------------
 
-  Future<List<Map<String, dynamic>>> queryByField(
-      String collection, String field, dynamic value) async {
+  Future<List<Map<String, dynamic>>> queryByField(String collection,
+      String field, dynamic value) async {
     try {
       final snapshot =
-      await _firestore.collection(collection).where(field, isEqualTo: value).get();
-      return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+      await _firestore
+          .collection(collection)
+          .where(field, isEqualTo: value)
+          .get();
+      return snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {'id': doc.id, ...data};
+      }).toList();
     } catch (e) {
       debugPrint('Error querying by field: $e');
       return [];
     }
   }
 
-  Future<List<Map<String, dynamic>>> queryWithMultipleFilters(
-      String collection, List<QueryFilter> filters) async {
+  Future<List<Map<String, dynamic>>> queryWithMultipleFilters(String collection,
+      List<QueryFilter> filters) async {
     try {
       Query query = _firestore.collection(collection);
       for (var filter in filters) {
@@ -280,10 +299,12 @@ class FirestoreService {
             query = query.where(filter.field, isLessThan: filter.value);
             break;
           case '>=':
-            query = query.where(filter.field, isGreaterThanOrEqualTo: filter.value);
+            query =
+                query.where(filter.field, isGreaterThanOrEqualTo: filter.value);
             break;
           case '<=':
-            query = query.where(filter.field, isLessThanOrEqualTo: filter.value);
+            query =
+                query.where(filter.field, isLessThanOrEqualTo: filter.value);
             break;
           case '!=':
             query = query.where(filter.field, isNotEqualTo: filter.value);
@@ -293,71 +314,99 @@ class FirestoreService {
         }
       }
       final snapshot = await query.get();
-      return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {'id': doc.id, ...data};
+      }).toList();
     } catch (e) {
       debugPrint('Error querying with multiple filters: $e');
       return [];
     }
   }
 
-  Future<List<Map<String, dynamic>>> orderByField(
-      String collection, String field, bool descending) async {
+  Future<List<Map<String, dynamic>>> orderByField(String collection,
+      String field, bool descending) async {
     try {
       final snapshot = await _firestore
           .collection(collection)
           .orderBy(field, descending: descending)
           .get();
-      return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+      return snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {'id': doc.id, ...data};
+      }).toList();
     } catch (e) {
       debugPrint('Error ordering by field: $e');
       return [];
     }
   }
 
-  Future<List<Map<String, dynamic>>> limitResults(String collection, int limit) async {
+  Future<List<Map<String, dynamic>>> limitResults(String collection,
+      int limit) async {
     try {
-      final snapshot = await _firestore.collection(collection).limit(limit).get();
-      return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+      final snapshot = await _firestore
+          .collection(collection)
+          .limit(limit)
+          .get();
+      return snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {'id': doc.id, ...data};
+      }).toList();
     } catch (e) {
       debugPrint('Error limiting results: $e');
       return [];
     }
   }
 
-  Future<List<Map<String, dynamic>>> paginateResults(
-      String collection, DocumentSnapshot? lastDoc, int limit) async {
+  Future<List<Map<String, dynamic>>> paginateResults(String collection,
+      DocumentSnapshot? lastDoc, int limit) async {
     try {
       Query query = _firestore.collection(collection).limit(limit);
       if (lastDoc != null) {
         query = query.startAfterDocument(lastDoc);
       }
       final snapshot = await query.get();
-      return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {'id': doc.id, ...data};
+      }).toList();
     } catch (e) {
       debugPrint('Error paginating results: $e');
       return [];
     }
   }
 
-  // -------------------- Real-time Streaming --------------------
+// -------------------- Real-time Streaming --------------------
 
   Stream<QuerySnapshot> streamUserCrops(String userId) {
-    return _firestore.collection('crops').where('userId', isEqualTo: userId).snapshots();
+    return _firestore
+        .collection('crops')
+        .where('userId', isEqualTo: userId)
+        .snapshots();
   }
 
   Stream<QuerySnapshot> streamUserFields(String userId) {
-    return _firestore.collection('fields').where('userId', isEqualTo: userId).snapshots();
+    return _firestore
+        .collection('fields')
+        .where('userId', isEqualTo: userId)
+        .snapshots();
   }
 
   Stream<QuerySnapshot> streamDiseaseRecords(String userId) {
-    return _firestore.collection('diseases').where('userId', isEqualTo: userId).snapshots();
+    return _firestore
+        .collection('diseases')
+        .where('userId', isEqualTo: userId)
+        .snapshots();
   }
 
   Stream<QuerySnapshot> streamAnalyses(String userId) {
-    return _firestore.collection('analyses').where('userId', isEqualTo: userId).snapshots();
+    return _firestore
+        .collection('analyses')
+        .where('userId', isEqualTo: userId)
+        .snapshots();
   }
 
-  // -------------------- Batch Operations --------------------
+// -------------------- Batch Operations --------------------
 
   Future<void> batchAddCrops(List<Map<String, dynamic>> crops) async {
     final batch = _firestore.batch();
@@ -398,7 +447,7 @@ class FirestoreService {
     }
   }
 
-  // -------------------- Helper Methods --------------------
+// -------------------- Helper Methods --------------------
 
   Future<bool> documentExists(String collection, String docId) async {
     try {
@@ -425,6 +474,9 @@ class FirestoreService {
   }
 
   String generateDocumentId(String collection) {
-    return _firestore.collection(collection).doc().id;
+    return _firestore
+        .collection(collection)
+        .doc()
+        .id;
   }
 }

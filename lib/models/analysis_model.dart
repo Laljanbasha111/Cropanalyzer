@@ -1,145 +1,148 @@
-class WeatherForecast {
-  final DateTime date;
-  final double minTemp;
-  final double maxTemp;
-  final String condition;
-  final double rainProbability;
-
-  WeatherForecast({
-    required this.date,
-    required this.minTemp,
-    required this.maxTemp,
-    required this.condition,
-    required this.rainProbability,
-  });
-
-  factory WeatherForecast.fromJson(Map<String, dynamic> json) => WeatherForecast(
-    date: DateTime.parse(json['date']),
-    minTemp: (json['minTemp'] ?? 0).toDouble(),
-    maxTemp: (json['maxTemp'] ?? 0).toDouble(),
-    condition: json['condition'] ?? '',
-    rainProbability: (json['rainProbability'] ?? 0).toDouble(),
-  );
-
-  Map<String, dynamic> toJson() => {
-    'date': date.toIso8601String(),
-    'minTemp': minTemp,
-    'maxTemp': maxTemp,
-    'condition': condition,
-    'rainProbability': rainProbability,
-  };
-
-  WeatherForecast copyWith({
-    DateTime? date,
-    double? minTemp,
-    double? maxTemp,
-    String? condition,
-    double? rainProbability,
-  }) =>
-      WeatherForecast(
-        date: date ?? this.date,
-        minTemp: minTemp ?? this.minTemp,
-        maxTemp: maxTemp ?? this.maxTemp,
-        condition: condition ?? this.condition,
-        rainProbability: rainProbability ?? this.rainProbability,
-      );
-
-  @override
-  String toString() => 'WeatherForecast(date: $date, condition: $condition)';
-}
-
-class WeatherModel {
+class AnalysisModel {
   final String id;
-  final String location;
-  final double latitude;
-  final double longitude;
-  final double temperature;
-  final double humidity;
-  final double rainfall;
-  final double windSpeed;
-  final String weatherCondition;
-  final String description;
-  final DateTime timestamp;
-  final List<WeatherForecast>? forecast;
+  final String userId;
+  final String cropType;
+  final double healthScore;
+  final double biomass;
+  final bool hasDisease;
+  final bool hasPest;
+  final String notes;
+  final String? location;
+  final String? imageUrl;
+  final DateTime date;
+  final String? diseaseType;
+  final String? pestType;
+  final List<String>? recommendations;
 
-  WeatherModel({
+  // ✅ NEW FIELDS ADDED
+  final double nitrogenLevel;
+  final double diseaseProbability;
+  final double pestProbability;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  AnalysisModel({
     required this.id,
-    required this.location,
-    required this.latitude,
-    required this.longitude,
-    required this.temperature,
-    required this.humidity,
-    required this.rainfall,
-    required this.windSpeed,
-    required this.weatherCondition,
-    required this.description,
-    required this.timestamp,
-    this.forecast,
+    required this.userId,
+    required this.cropType,
+    required this.healthScore,
+    this.biomass = 0.0,
+    this.hasDisease = false,
+    this.hasPest = false,
+    this.notes = '',
+    this.location,
+    this.imageUrl,
+    required this.date,
+    this.diseaseType,
+    this.pestType,
+    this.recommendations,
+    // ✅ NEW FIELDS
+    this.nitrogenLevel = 0.0,
+    this.diseaseProbability = 0.0,
+    this.pestProbability = 0.0,
+    required this.createdAt,
+    required this.updatedAt,
   });
 
-  factory WeatherModel.fromJson(Map<String, dynamic> json) => WeatherModel(
-    id: json['id'] ?? '',
-    location: json['location'] ?? '',
-    latitude: (json['latitude'] ?? 0).toDouble(),
-    longitude: (json['longitude'] ?? 0).toDouble(),
-    temperature: (json['temperature'] ?? 0).toDouble(),
-    humidity: (json['humidity'] ?? 0).toDouble(),
-    rainfall: (json['rainfall'] ?? 0).toDouble(),
-    windSpeed: (json['windSpeed'] ?? 0).toDouble(),
-    weatherCondition: json['weatherCondition'] ?? '',
-    description: json['description'] ?? '',
-    timestamp: DateTime.parse(json['timestamp']),
-    forecast: json['forecast'] != null
-        ? (json['forecast'] as List)
-        .map((e) => WeatherForecast.fromJson(e))
-        .toList()
-        : null,
-  );
+  factory AnalysisModel.fromMap(Map<String, dynamic> map) {
+    return AnalysisModel(
+      id: map['id'] ?? '',
+      userId: map['userId'] ?? '',
+      cropType: map['cropType'] ?? '',
+      healthScore: (map['healthScore'] ?? 0.0).toDouble(),
+      biomass: (map['biomass'] ?? 0.0).toDouble(),
+      hasDisease: map['hasDisease'] ?? false,
+      hasPest: map['hasPest'] ?? false,
+      notes: map['notes'] ?? '',
+      location: map['location'],
+      imageUrl: map['imageUrl'],
+      date: map['date'] != null
+          ? DateTime.parse(map['date'])
+          : DateTime.now(),
+      diseaseType: map['diseaseType'],
+      pestType: map['pestType'],
+      recommendations: map['recommendations'] != null
+          ? List<String>.from(map['recommendations'])
+          : null,
+      // ✅ NEW FIELDS
+      nitrogenLevel: (map['nitrogenLevel'] ?? 0.0).toDouble(),
+      diseaseProbability: (map['diseaseProbability'] ?? 0.0).toDouble(),
+      pestProbability: (map['pestProbability'] ?? 0.0).toDouble(),
+      createdAt: map['createdAt'] != null
+          ? DateTime.parse(map['createdAt'])
+          : DateTime.now(),
+      updatedAt: map['updatedAt'] != null
+          ? DateTime.parse(map['updatedAt'])
+          : DateTime.now(),
+    );
+  }
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'location': location,
-    'latitude': latitude,
-    'longitude': longitude,
-    'temperature': temperature,
-    'humidity': humidity,
-    'rainfall': rainfall,
-    'windSpeed': windSpeed,
-    'weatherCondition': weatherCondition,
-    'description': description,
-    'timestamp': timestamp.toIso8601String(),
-    'forecast': forecast?.map((e) => e.toJson()).toList(),
-  };
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'userId': userId,
+      'cropType': cropType,
+      'healthScore': healthScore,
+      'biomass': biomass,
+      'hasDisease': hasDisease,
+      'hasPest': hasPest,
+      'notes': notes,
+      'location': location,
+      'imageUrl': imageUrl,
+      'date': date.toIso8601String(),
+      'diseaseType': diseaseType,
+      'pestType': pestType,
+      'recommendations': recommendations,
+      // ✅ NEW FIELDS
+      'nitrogenLevel': nitrogenLevel,
+      'diseaseProbability': diseaseProbability,
+      'pestProbability': pestProbability,
+      'createdAt': createdAt.toIso8601String(),
+      'updatedAt': updatedAt.toIso8601String(),
+    };
+  }
 
-  WeatherModel copyWith({
+  AnalysisModel copyWith({
     String? id,
+    String? userId,
+    String? cropType,
+    double? healthScore,
+    double? biomass,
+    bool? hasDisease,
+    bool? hasPest,
+    String? notes,
     String? location,
-    double? latitude,
-    double? longitude,
-    double? temperature,
-    double? humidity,
-    double? rainfall,
-    double? windSpeed,
-    String? weatherCondition,
-    String? description,
-    DateTime? timestamp,
-    List<WeatherForecast>? forecast,
-  }) =>
-      WeatherModel(
-        id: id ?? this.id,
-        location: location ?? this.location,
-        latitude: latitude ?? this.latitude,
-        longitude: longitude ?? this.longitude,
-        temperature: temperature ?? this.temperature,
-        humidity: humidity ?? this.humidity,
-        rainfall: rainfall ?? this.rainfall,
-        windSpeed: windSpeed ?? this.windSpeed,
-        weatherCondition: weatherCondition ?? this.weatherCondition,
-        description: description ?? this.description,
-        timestamp: timestamp ?? this.timestamp,
-        forecast: forecast ?? this.forecast,
-      );
-
-  @override
-  String toString() => 'WeatherModel(id: $id, location: $location, condition: $weatherCondition)';
+    String? imageUrl,
+    DateTime? date,
+    String? diseaseType,
+    String? pestType,
+    List<String>? recommendations,
+    double? nitrogenLevel,
+    double? diseaseProbability,
+    double? pestProbability,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return AnalysisModel(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      cropType: cropType ?? this.cropType,
+      healthScore: healthScore ?? this.healthScore,
+      biomass: biomass ?? this.biomass,
+      hasDisease: hasDisease ?? this.hasDisease,
+      hasPest: hasPest ?? this.hasPest,
+      notes: notes ?? this.notes,
+      location: location ?? this.location,
+      imageUrl: imageUrl ?? this.imageUrl,
+      date: date ?? this.date,
+      diseaseType: diseaseType ?? this.diseaseType,
+      pestType: pestType ?? this.pestType,
+      recommendations: recommendations ?? this.recommendations,
+      nitrogenLevel: nitrogenLevel ?? this.nitrogenLevel,
+      diseaseProbability: diseaseProbability ?? this.diseaseProbability,
+      pestProbability: pestProbability ?? this.pestProbability,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
 }

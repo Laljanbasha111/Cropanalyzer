@@ -20,13 +20,13 @@ class StorageService {
   //=============================
   // Storage Keys
   //=============================
-  static const String USER_ID_KEY = 'user_id';
-  static const String USER_EMAIL_KEY = 'user_email';
-  static const String USER_NAME_KEY = 'user_name';
-  static const String THEME_MODE_KEY = 'theme_mode';
-  static const String LANGUAGE_KEY = 'language';
-  static const String NOTIFICATIONS_ENABLED_KEY = 'notifications_enabled';
-  static const String LAST_ANALYSIS_KEY = 'last_analysis';
+  static const String userIdKey = 'user_id';
+  static const String userEmailKey = 'user_email';
+  static const String userNameKey = 'user_name';
+  static const String themeModeKey = 'theme_mode';
+  static const String languageKey = 'language';
+  static const String notificationsEnabledKey = 'notifications_enabled';
+  static const String lastAnalysisKey = 'last_analysis';
 
   //=============================
   // SharedPreferences Methods
@@ -334,7 +334,10 @@ class StorageService {
         targetPath,
         quality: 80,
       );
-      return result;
+
+      // Convert XFile? to File?
+      if (result == null) return null;
+      return File(result.path);
     } catch (e) {
       throw Exception('Error compressing image: $e');
     }

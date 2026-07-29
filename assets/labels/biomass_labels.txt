@@ -1,0 +1,3 @@
+﻿Low Biomass
+Medium Biomass
+High Biomass

@@ -7,14 +7,14 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as path;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
-import '../services/firestore_service.dart';
+import '../core/services/firestore_service.dart';
 import '../models/user_model.dart';
 
 /// ProfileProvider manages user profile data, updates, image uploads,
 /// validation, and profile completion tracking.
 class ProfileProvider extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirestoreService _firestoreService = FirestoreService.instance;
+  final FirestoreService _firestoreService = FirestoreService();
   final FirebaseStorage _storage = FirebaseStorage.instance;
   final ImagePicker _picker = ImagePicker();
 
@@ -38,9 +38,17 @@ class ProfileProvider extends ChangeNotifier {
     _setLoading(true);
     try {
       final doc = await _firestoreService.getDocument('users', userId);
-      if (doc.exists) {
-        _currentUser = UserModel.fromMap(doc.data()!);
+
+      if (doc != null && doc.exists) {
+        final userData = Map<String, dynamic>.from(
+          doc.data() as Map<String, dynamic>,
+        );
+
+        userData['id'] = userId;
+
+        _currentUser = UserModel.fromMap(userData);
         _profileImageUrl = _currentUser!.profileImageUrl;
+
         _calculateProfileCompletion();
       }
       _error = null;
@@ -76,7 +84,7 @@ class ProfileProvider extends ChangeNotifier {
     await _updateField('name', name);
   }
 
-  /// Update email.
+  /// Update email (Note: Firebase Auth email update requires re-authentication).
   Future<void> updateEmail(String email) async {
     if (!_validateEmail(email)) {
       _error = 'Invalid email address';
@@ -84,11 +92,17 @@ class ProfileProvider extends ChangeNotifier {
       return;
     }
     try {
-      await _auth.currentUser?.updateEmail(email);
-      await _updateField('email', email);
+      final user = _auth.currentUser;
+      if (user != null) {
+        await user.verifyBeforeUpdateEmail(email);
+        await _updateField('email', email);
+      }
     } catch (e) {
       _handleError(e);
     }
+  }
+  Future<void> verifyEmail() async {
+    await FirebaseAuth.instance.currentUser?.sendEmailVerification();
   }
 
   /// Update phone number.
@@ -195,7 +209,7 @@ class ProfileProvider extends ChangeNotifier {
     }
     final user = _currentUser!;
     int completed = 0;
-    int total = 7;
+    const int total = 7;
 
     if (user.name.isNotEmpty) completed++;
     if (user.email.isNotEmpty) completed++;
@@ -232,9 +246,13 @@ class ProfileProvider extends ChangeNotifier {
     try {
       final userId = _auth.currentUser?.uid;
       if (userId == null) throw Exception('User not logged in');
-      await _firestoreService.updateDocument('users', userId, {field: value});
-      final updatedMap = _currentUser?.toMap() ?? {};
+      await _firestoreService.updateDocument('users', userId, {
+        field: value,
+        'updatedAt': DateTime.now().toIso8601String(),
+      });
+      final updatedMap = _currentUser?.toMap() ?? <String, dynamic>{'id': userId};
       updatedMap[field] = value;
+      updatedMap['updatedAt'] = DateTime.now().toIso8601String();
       _currentUser = UserModel.fromMap(updatedMap);
       _calculateProfileCompletion();
       _error = null;
@@ -247,7 +265,8 @@ class ProfileProvider extends ChangeNotifier {
 
   /// Helper: Upload image to Firebase Storage.
   Future<String> _uploadImageToStorage(File image, String userId) async {
-    final fileName = 'profile_${DateTime.now().millisecondsSinceEpoch}${path.extension(image.path)}';
+    final fileName =
+        'profile_${DateTime.now().millisecondsSinceEpoch}${path.extension(image.path)}';
     final ref = _storage.ref().child('profile_images/$userId/$fileName');
     final uploadTask = await ref.putFile(image);
     return await uploadTask.ref.getDownloadURL();
@@ -274,12 +293,12 @@ class ProfileProvider extends ChangeNotifier {
       targetPath,
       quality: 75,
     );
-    return result ?? image;
+    return result != null ? File(result.path) : image;
   }
 
   /// Helper: Validate email format.
   bool _validateEmail(String email) {
-    final regex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+    final regex = RegExp(r'^[\w-.]+@([\w-]+\.)+[\w-]{2,4}$');
     return regex.hasMatch(email);
   }
 

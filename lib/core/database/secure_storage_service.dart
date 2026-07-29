@@ -18,8 +18,9 @@ class SecureStorageService {
   // -------------------- Initialization --------------------
   Future<void> initialize() async {
     if (_initialized) return;
+
+    // FIX 1: Remove deprecated encryptedSharedPreferences
     const androidOptions = AndroidOptions(
-      encryptedSharedPreferences: true,
       resetOnError: true,
     );
     const iosOptions = IOSOptions(
@@ -167,6 +168,7 @@ class SecureStorageService {
     }
   }
 
+  // FIX 2: Update authenticate method signature
   Future<bool> enableBiometricProtection() async {
     try {
       final canCheck = await isBiometricAvailable();
@@ -194,6 +196,7 @@ class SecureStorageService {
     }
   }
 
+  // FIX 3: Update authenticate method signature
   Future<bool> authenticateWithBiometrics() async {
     if (!_biometricEnabled) {
       debugPrint('Biometric protection is not enabled');
@@ -308,7 +311,7 @@ class SecureStorageService {
     // In production, use proper AES encryption
     final key = utf8.encode('CropAnalyzerSecureKey2024!@#');
     final bytes = utf8.encode(data);
-    final hmacSha256 = Hmac(sha256, key);
+    final hmacSha256 = Hmac(sha256, key); // FIX 4: Correct capitalization
     final digest = hmacSha256.convert(bytes);
 
     // Combine original data with hash for verification

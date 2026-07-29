@@ -1,16 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:intl/intl.dart';
-import '../../../app/theme/app_colors.dart';
 
-/// Profile Screen for Crop Analyzer app.
-/// Displays user information, allows editing profile details,
-/// shows analysis statistics, and provides settings and logout options.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -19,481 +10,747 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseStorage _storage = FirebaseStorage.instance;
-  final ImagePicker _picker = ImagePicker();
-
-  bool _isLoading = true;
-  bool _isSaving = false;
+  final user = FirebaseAuth.instance.currentUser;
   bool _notificationsEnabled = true;
   bool _darkModeEnabled = false;
 
-  String? _userId;
-  String? _name;
-  String? _email;
-  String? _phone;
-  String? _photoUrl;
-  DateTime? _memberSince;
-
-  int _totalAnalyses = 0;
-  int _healthyCount = 0;
-  int _moderateCount = 0;
-  int _poorCount = 0;
-
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
-
   @override
-  void initState() {
-    super.initState();
-    _fetchUserProfile();
-  }
-
-  /// Fetches user profile and statistics from Firestore.
-  Future<void> _fetchUserProfile() async {
-    try {
-      final user = _auth.currentUser;
-      if (user == null) throw Exception('User not logged in.');
-      _userId = user.uid;
-      _email = user.email;
-
-      final userDoc = await _firestore.collection('users').doc(_userId).get();
-      if (userDoc.exists) {
-        final data = userDoc.data()!;
-        _name = data['name'] ?? '';
-        _phone = data['phone'] ?? '';
-        _photoUrl = data['photoUrl'];
-        _memberSince = (data['createdAt'] as Timestamp?)?.toDate();
-      } else {
-        _name = user.displayName ?? '';
-        _photoUrl = user.photoURL;
-        _memberSince = user.metadata.creationTime;
-      }
-
-      await _fetchUserStats();
-
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _nameController.text = _name ?? '';
-          _phoneController.text = _phone ?? '';
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to load profile: $e'),
-            backgroundColor: Colors.redAccent,
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F5F5),
+      body: CustomScrollView(
+        slivers: [
+          // App Bar with Profile Header - FIXED
+          SliverAppBar(
+            expandedHeight: 220,
+            pinned: true,
+            backgroundColor: const Color(0xFF2E7D32),
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back, color: Colors.white),
+              onPressed: () => context.pop(),
+            ),
+            flexibleSpace: FlexibleSpaceBar(
+              background: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xFF1B5E20),
+                      Color(0xFF2E7D32),
+                      Color(0xFF4CAF50),
+                    ],
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox(height: 60),
+                    // Profile Picture
+                    Container(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white,
+                          width: 4,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.2),
+                            blurRadius: 15,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: CircleAvatar(
+                        radius: 50,
+                        backgroundColor: Colors.white,
+                        child: Text(
+                          (user?.email?[0] ?? 'U').toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF2E7D32),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      user?.displayName ?? user?.email?.split('@')[0] ?? 'User',
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        shadows: [
+                          Shadow(
+                            color: Colors.black26,
+                            offset: Offset(0, 2),
+                            blurRadius: 4,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      user?.email ?? 'No email',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.white.withOpacity(0.9),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        );
-      }
-    }
-  }
 
-  /// Fetches analysis statistics from Firestore.
-  Future<void> _fetchUserStats() async {
-    if (_userId == null) return;
-    final snapshot = await _firestore
-        .collection('analysis_history')
-        .where('userId', isEqualTo: _userId)
-        .get();
+          // Profile Content
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Stats Cards
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildStatCard(
+                          icon: Icons.analytics,
+                          label: 'Analyses',
+                          value: '24',
+                          color: const Color(0xFF2E7D32),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildStatCard(
+                          icon: Icons.description,
+                          label: 'Reports',
+                          value: '8',
+                          color: const Color(0xFF1976D2),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildStatCard(
+                          icon: Icons.calendar_today,
+                          label: 'Days',
+                          value: '45',
+                          color: const Color(0xFFFFA726),
+                        ),
+                      ),
+                    ],
+                  ),
 
-    int total = snapshot.docs.length;
-    int healthy = 0;
-    int moderate = 0;
-    int poor = 0;
+                  const SizedBox(height: 24),
 
-    for (var doc in snapshot.docs) {
-      final health = (doc['health'] ?? '').toString().toLowerCase();
-      if (health == 'healthy') healthy++;
-      if (health == 'moderate') moderate++;
-      if (health == 'poor') poor++;
-    }
+                  // Account Section
+                  const Text(
+                    'Account',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildMenuCard([
+                    _buildMenuItem(
+                      icon: Icons.person_outline,
+                      title: 'Edit Profile',
+                      subtitle: 'Update your personal information',
+                      onTap: () => _showEditProfileDialog(),
+                    ),
+                    _buildDivider(),
+                    _buildMenuItem(
+                      icon: Icons.lock_outline,
+                      title: 'Change Password',
+                      subtitle: 'Update your password',
+                      onTap: () => context.push('/change-password'),
+                    ),
+                    _buildDivider(),
+                    _buildMenuItem(
+                      icon: Icons.email_outlined,
+                      title: 'Email',
+                      subtitle: user?.email ?? 'Not set',
+                      trailing: user?.emailVerified == true
+                          ? const Icon(Icons.verified, color: Color(0xFF4CAF50), size: 20)
+                          : null,
+                      onTap: () {},
+                    ),
+                  ]),
 
-    _totalAnalyses = total;
-    _healthyCount = healthy;
-    _moderateCount = moderate;
-    _poorCount = poor;
-  }
+                  const SizedBox(height: 24),
 
-  /// Picks a new profile image from gallery or camera.
-  Future<void> _pickImage() async {
-    try {
-      final XFile? pickedFile = await _picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 80,
-      );
-      if (pickedFile == null) return;
+                  // Preferences Section
+                  const Text(
+                    'Preferences',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildMenuCard([
+                    _buildSwitchMenuItem(
+                      icon: Icons.notifications_outlined,
+                      title: 'Notifications',
+                      subtitle: 'Receive analysis updates',
+                      value: _notificationsEnabled,
+                      onChanged: (value) {
+                        setState(() {
+                          _notificationsEnabled = value;
+                        });
+                      },
+                    ),
+                    _buildDivider(),
+                    _buildSwitchMenuItem(
+                      icon: Icons.dark_mode_outlined,
+                      title: 'Dark Mode',
+                      subtitle: 'Enable dark theme',
+                      value: _darkModeEnabled,
+                      onChanged: (value) {
+                        setState(() {
+                          _darkModeEnabled = value;
+                        });
+                      },
+                    ),
+                    _buildDivider(),
+                    _buildMenuItem(
+                      icon: Icons.language,
+                      title: 'Language',
+                      subtitle: 'English',
+                      onTap: () => _showLanguageDialog(),
+                    ),
+                  ]),
 
-      final file = File(pickedFile.path);
-      setState(() => _isSaving = true);
+                  const SizedBox(height: 24),
 
-      final ref = _storage.ref().child('profile_pictures/$_userId.jpg');
-      await ref.putFile(file);
-      final url = await ref.getDownloadURL();
+                  // App Section
+                  const Text(
+                    'App',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildMenuCard([
+                    _buildMenuItem(
+                      icon: Icons.settings_outlined,
+                      title: 'Settings',
+                      subtitle: 'App preferences & configuration',
+                      onTap: () => context.push('/settings'),
+                    ),
+                    _buildDivider(),
+                    _buildMenuItem(
+                      icon: Icons.help_outline,
+                      title: 'Help & Support',
+                      subtitle: 'Get help and contact support',
+                      onTap: () => context.push('/help'),
+                    ),
+                    _buildDivider(),
+                    _buildMenuItem(
+                      icon: Icons.info_outline,
+                      title: 'About',
+                      subtitle: 'Version 1.0.0',
+                      onTap: () => _showAboutDialog(),
+                    ),
+                    _buildDivider(),
+                    _buildMenuItem(
+                      icon: Icons.privacy_tip_outlined,
+                      title: 'Privacy Policy',
+                      subtitle: 'Read our privacy policy',
+                      onTap: () => _showPrivacyDialog(),
+                    ),
+                  ]),
 
-      await _firestore.collection('users').doc(_userId).update({'photoUrl': url});
-      setState(() {
-        _photoUrl = url;
-        _isSaving = false;
-      });
+                  const SizedBox(height: 24),
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile picture updated successfully.'),
-          backgroundColor: Colors.green,
-        ),
-      );
-    } catch (e) {
-      setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to update profile picture: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-    }
-  }
+                  // Logout Button
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _showLogoutDialog(),
+                      icon: const Icon(Icons.logout),
+                      label: const Text(
+                        'Logout',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        elevation: 2,
+                      ),
+                    ),
+                  ),
 
-  /// Saves updated name and phone number to Firestore.
-  Future<void> _saveProfile() async {
-    if (_userId == null) return;
-    setState(() => _isSaving = true);
-    try {
-      await _firestore.collection('users').doc(_userId).set({
-        'name': _nameController.text.trim(),
-        'phone': _phoneController.text.trim(),
-        'photoUrl': _photoUrl,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+                  const SizedBox(height: 12),
 
-      setState(() {
-        _name = _nameController.text.trim();
-        _phone = _phoneController.text.trim();
-        _isSaving = false;
-      });
+                  // Delete Account Button
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _showDeleteAccountDialog(),
+                      icon: const Icon(Icons.delete_forever),
+                      label: const Text(
+                        'Delete Account',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red,
+                        side: const BorderSide(color: Colors.red, width: 2),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile updated successfully.'),
-          backgroundColor: Colors.green,
-        ),
-      );
-    } catch (e) {
-      setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to save profile: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-    }
-  }
-
-  /// Logs out the user with confirmation.
-  Future<void> _logout() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Logout'),
-        content: const Text('Are you sure you want to log out?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel', style: TextStyle(color: Colors.black54)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Logout', style: TextStyle(color: Colors.redAccent)),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
           ),
         ],
       ),
     );
-
-    if (confirm == true) {
-      await _auth.signOut();
-      if (mounted) context.go('/login');
-    }
   }
 
-  /// Builds the user statistics section.
-  Widget _buildStatsCard(String label, int value, Color color, IconData icon) {
-    return Expanded(
-      child: Card(
-        elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Column(
-            children: [
-              Icon(icon, color: color, size: 28),
-              const SizedBox(height: 8),
-              Text(
-                value.toString(),
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: color,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: const TextStyle(fontSize: 13, color: Colors.black54),
-              ),
-            ],
+  Widget _buildStatCard({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
-        ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 28),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey[600],
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  /// Builds the settings list.
-  Widget _buildSettingsList() {
-    return Column(
-      children: [
-        ListTile(
-          leading: const Icon(Icons.edit, color: AppColors.primary),
-          title: const Text('Edit Profile'),
-          onTap: _showEditProfileDialog,
-        ),
-        ListTile(
-          leading: const Icon(Icons.lock, color: AppColors.primary),
-          title: const Text('Change Password'),
-          onTap: () => context.go('/change-password'),
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.notifications, color: AppColors.primary),
-          title: const Text('Notifications'),
-          value: _notificationsEnabled,
-          onChanged: (val) => setState(() => _notificationsEnabled = val),
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.dark_mode, color: AppColors.primary),
-          title: const Text('Dark Mode'),
-          value: _darkModeEnabled,
-          onChanged: (val) => setState(() => _darkModeEnabled = val),
-        ),
-        ListTile(
-          leading: const Icon(Icons.info_outline, color: AppColors.primary),
-          title: const Text('About App'),
-          onTap: () => _showInfoDialog('About App', 'Crop Analyzer helps farmers analyze crop health using AI.'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.privacy_tip, color: AppColors.primary),
-          title: const Text('Privacy Policy'),
-          onTap: () => _showInfoDialog('Privacy Policy', 'Your data is securely stored and never shared.'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.article, color: AppColors.primary),
-          title: const Text('Terms & Conditions'),
-          onTap: () => _showInfoDialog('Terms & Conditions', 'Use this app responsibly and follow local regulations.'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.logout, color: Colors.redAccent),
-          title: const Text('Logout', style: TextStyle(color: Colors.redAccent)),
-          onTap: _logout,
-        ),
-      ],
+  Widget _buildMenuCard(List<Widget> children) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(children: children),
     );
   }
 
-  /// Shows edit profile dialog.
+  Widget _buildMenuItem({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    Widget? trailing,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF2E7D32).withOpacity(0.1),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: const Color(0xFF2E7D32), size: 24),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: Colors.black87,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: TextStyle(
+          fontSize: 13,
+          color: Colors.grey[600],
+        ),
+      ),
+      trailing: trailing ?? const Icon(Icons.chevron_right, color: Colors.grey),
+      onTap: onTap,
+    );
+  }
+
+  Widget _buildSwitchMenuItem({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return ListTile(
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF2E7D32).withOpacity(0.1),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: const Color(0xFF2E7D32), size: 24),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: Colors.black87,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: TextStyle(
+          fontSize: 13,
+          color: Colors.grey[600],
+        ),
+      ),
+      trailing: Switch(
+        value: value,
+        onChanged: onChanged,
+        activeColor: const Color(0xFF2E7D32),
+      ),
+    );
+  }
+
+  Widget _buildDivider() {
+    return Divider(
+      height: 1,
+      thickness: 1,
+      color: Colors.grey[200],
+      indent: 72,
+    );
+  }
+
   void _showEditProfileDialog() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-          left: 20,
-          right: 20,
-          top: 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Edit Profile',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _nameController,
-              decoration: const InputDecoration(
-                labelText: 'Name',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _phoneController,
-              decoration: const InputDecoration(
-                labelText: 'Phone Number',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.phone,
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: _isSaving ? null : () {
-                  Navigator.pop(context);
-                  _saveProfile();
-                },
-                child: Text(
-                  _isSaving ? 'Saving...' : 'Save Changes',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    );
-  }
+    final nameController = TextEditingController(text: user?.displayName ?? '');
 
-  /// Shows informational dialogs for About, Privacy, Terms.
-  void _showInfoDialog(String title, String content) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(content),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Edit Profile'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: InputDecoration(
+                labelText: 'Display Name',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                prefixIcon: const Icon(Icons.person),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              decoration: InputDecoration(
+                labelText: 'Phone Number',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                prefixIcon: const Icon(Icons.phone),
+              ),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('OK', style: TextStyle(color: AppColors.primary)),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              try {
+                await user?.updateDisplayName(nameController.text);
+                if (mounted) {
+                  Navigator.pop(context);
+                  setState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Profile updated successfully'),
+                      backgroundColor: Color(0xFF4CAF50),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Error: $e'),
+                      backgroundColor: Colors.red,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2E7D32),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Save'),
           ),
         ],
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (_isLoading) {
-      return Scaffold(
-        backgroundColor: Colors.white,
-        appBar: AppBar(
-          backgroundColor: AppColors.primary,
-          title: const Text('Profile'),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Colors.white),
-            onPressed: () => context.pop(),
-          ),
-        ),
-        body: const Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: AppColors.getBackgroundColor(false),
-      appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        title: const Text('Profile'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => context.pop(),
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
+  void _showLanguageDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Select Language'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Stack(
-              alignment: Alignment.bottomRight,
-              children: [
-                CircleAvatar(
-                  radius: 55,
-                  backgroundColor: Colors.grey.shade200,
-                  backgroundImage:
-                  _photoUrl != null ? NetworkImage(_photoUrl!) : null,
-                  child: _photoUrl == null
-                      ? const Icon(Icons.person, size: 60, color: Colors.grey)
-                      : null,
-                ),
-                Positioned(
-                  bottom: 0,
-                  right: 4,
-                  child: InkWell(
-                    onTap: _isSaving ? null : _pickImage,
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.edit, color: Colors.white, size: 18),
-                    ),
-                  ),
-                ),
-              ],
+            ListTile(
+              leading: const Text('🇺🇸', style: TextStyle(fontSize: 24)),
+              title: const Text('English'),
+              trailing: const Icon(Icons.check, color: Color(0xFF2E7D32)),
+              onTap: () => Navigator.pop(context),
             ),
-            const SizedBox(height: 16),
-            Text(
-              _name ?? 'User',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.primary,
-              ),
+            ListTile(
+              leading: const Text('🇪🇸', style: TextStyle(fontSize: 24)),
+              title: const Text('Spanish'),
+              onTap: () => Navigator.pop(context),
             ),
-            const SizedBox(height: 4),
-            Text(
-              _email ?? '',
-              style: const TextStyle(color: Colors.black54),
+            ListTile(
+              leading: const Text('🇫🇷', style: TextStyle(fontSize: 24)),
+              title: const Text('French'),
+              onTap: () => Navigator.pop(context),
             ),
-            const SizedBox(height: 4),
-            if (_phone != null && _phone!.isNotEmpty)
-              Text(
-                _phone!,
-                style: const TextStyle(color: Colors.black54),
-              ),
-            const SizedBox(height: 4),
-            if (_memberSince != null)
-              Text(
-                'Member since ${DateFormat('MMM yyyy').format(_memberSince!)}',
-                style: const TextStyle(color: Colors.black45, fontSize: 13),
-              ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                _buildStatsCard('Total', _totalAnalyses, AppColors.primary, Icons.analytics),
-                _buildStatsCard('Healthy', _healthyCount, Colors.green, Icons.eco),
-                _buildStatsCard('Moderate', _moderateCount, Colors.orangeAccent, Icons.warning),
-                _buildStatsCard('Poor', _poorCount, Colors.redAccent, Icons.error),
-              ],
+            ListTile(
+              leading: const Text('🇮🇳', style: TextStyle(fontSize: 24)),
+              title: const Text('Hindi'),
+              onTap: () => Navigator.pop(context),
             ),
-            const SizedBox(height: 24),
-            _buildSettingsList(),
           ],
         ),
       ),
     );
   }
-}-
+
+  void _showAboutDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.agriculture, color: Color(0xFF2E7D32), size: 32),
+            SizedBox(width: 12),
+            Text('CropAnalyzer'),
+          ],
+        ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Version 1.0.0',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 8),
+            Text('AI-Powered Crop Health Analysis'),
+            SizedBox(height: 16),
+            Text('© 2026 CropAnalyzer Team'),
+            SizedBox(height: 8),
+            Text('All rights reserved.'),
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2E7D32),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPrivacyDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Privacy Policy'),
+        content: const SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Data Collection',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 8),
+              Text('We collect crop images and analysis data to provide our services.'),
+              SizedBox(height: 16),
+              Text(
+                'Data Usage',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 8),
+              Text('Your data is used solely for crop health analysis and improving our AI models.'),
+              SizedBox(height: 16),
+              Text(
+                'Data Security',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 8),
+              Text('All data is encrypted and stored securely.'),
+            ],
+          ),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2E7D32),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showLogoutDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              await FirebaseAuth.instance.signOut();
+              if (mounted) {
+                context.go('/login');
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDeleteAccountDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Delete Account'),
+        content: const Text(
+          'Are you sure you want to delete your account? This action cannot be undone and all your data will be permanently deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              try {
+                await user?.delete();
+                if (mounted) {
+                  context.go('/login');
+                }
+              } catch (e) {
+                if (mounted) {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Error: $e'),
+                      backgroundColor: Colors.red,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+}

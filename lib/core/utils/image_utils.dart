@@ -26,13 +26,15 @@ class ImageUtils {
 
   static Future<List<File>> pickMultipleImages() async {
     final List<XFile> pickedFiles = await _picker.pickMultiImage();
-    return pickedFiles.map((xfile) => File(xfile.path)).toList();
+    return pickedFiles.map((xFile) => File(xFile.path)).toList();
   }
 
   static Future<File?> showImageSourceDialog(BuildContext context) async {
-    return await showDialog<File>(
+    File? selectedImage;
+
+    await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Select Image Source'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -41,20 +43,24 @@ class ImageUtils {
               leading: const Icon(Icons.camera_alt, color: Colors.green),
               title: const Text('Camera'),
               onTap: () async {
-                Navigator.pop(context, await pickImageFromCamera());
+                Navigator.pop(dialogContext);
+                selectedImage = await pickImageFromCamera();
               },
             ),
             ListTile(
               leading: const Icon(Icons.photo_library, color: Colors.blue),
               title: const Text('Gallery'),
               onTap: () async {
-                Navigator.pop(context, await pickImageFromGallery());
+                Navigator.pop(dialogContext);
+                selectedImage = await pickImageFromGallery();
               },
             ),
           ],
         ),
       ),
     );
+
+    return selectedImage;
   }
 
   // -----------------------------
@@ -115,10 +121,10 @@ class ImageUtils {
 
       final cropped = img.copyCrop(
         decoded,
-        x ?? 0,
-        y ?? 0,
-        width ?? decoded.width,
-        height ?? decoded.height,
+        x: x ?? 0,
+        y: y ?? 0,
+        width: width ?? decoded.width,
+        height: height ?? decoded.height,
       );
       final tempDir = await getTemporaryDirectory();
       final croppedFile = File('${tempDir.path}/cropped_${path.basename(image.path)}');
@@ -135,7 +141,7 @@ class ImageUtils {
       final decoded = img.decodeImage(bytes);
       if (decoded == null) return null;
 
-      final rotated = img.copyRotate(decoded, degrees);
+      final rotated = img.copyRotate(decoded, angle: degrees);
       final tempDir = await getTemporaryDirectory();
       final rotatedFile = File('${tempDir.path}/rotated_${path.basename(image.path)}');
       await rotatedFile.writeAsBytes(img.encodeJpg(rotated));

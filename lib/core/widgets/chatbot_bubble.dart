@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -16,7 +18,7 @@ class ChatBubble extends StatelessWidget {
   final MessageStatus? messageStatus;
 
   const ChatBubble({
-    Key? key,
+    super.key,
     required this.message,
     required this.isUser,
     this.timestamp,
@@ -26,7 +28,7 @@ class ChatBubble extends StatelessWidget {
     this.imageUrl,
     this.onImageTap,
     this.messageStatus,
-  }) : super(key: key);
+  });
 
   String _formatTimestamp(DateTime? time) {
     if (time == null) return '';
@@ -52,29 +54,26 @@ class ChatBubble extends StatelessWidget {
 
   Widget _buildMessageStatus() {
     if (!isUser || messageStatus == null) return const SizedBox.shrink();
+
+    final status = messageStatus!;
     IconData icon;
     Color color;
-    switch (messageStatus) {
+
+    switch (status) {
       case MessageStatus.sent:
         icon = Icons.check;
         color = Colors.grey;
-        break;
       case MessageStatus.delivered:
         icon = Icons.done_all;
         color = Colors.grey;
-        break;
       case MessageStatus.read:
         icon = Icons.done_all;
         color = Colors.blue;
-        break;
       case MessageStatus.failed:
         icon = Icons.error_outline;
         color = Colors.red;
-        break;
-      default:
-        icon = Icons.check;
-        color = Colors.grey;
     }
+
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Icon(icon, size: 14, color: color),
@@ -134,7 +133,7 @@ class ChatBubble extends StatelessWidget {
             width: 200,
             height: 200,
             fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => Container(
+            errorBuilder: (context, error, stackTrace) => Container(
               width: 200,
               height: 200,
               color: Colors.grey.shade300,
@@ -195,7 +194,7 @@ class ChatBubble extends StatelessWidget {
 
   List<TextSpan> _parseMessageText(String text, Color color) {
     final regex = RegExp(
-        r'((https?:\/\/)?([\w\-]+\.)+[a-zA-Z]{2,}(\/\S*)?)',
+        r'((https?://)?([\w\-]+\.)+[a-zA-Z]{2,}(/\S*)?)',
         caseSensitive: false);
     final matches = regex.allMatches(text);
     if (matches.isEmpty) {
@@ -218,13 +217,13 @@ class ChatBubble extends StatelessWidget {
           color: Colors.blue.shade700,
           decoration: TextDecoration.underline,
         ),
-        recognizer: (TapGestureRecognizer()
+        recognizer: TapGestureRecognizer()
           ..onTap = () async {
             final uri = Uri.parse(url.startsWith('http') ? url : 'https://$url');
             if (await canLaunchUrl(uri)) {
               await launchUrl(uri, mode: LaunchMode.externalApplication);
             }
-          }),
+          },
       ));
       lastIndex = match.end;
     }

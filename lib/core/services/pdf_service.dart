@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'dart:typed_data';
+import 'dart:typed_data'; // ← ADD THIS LINE
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
@@ -82,12 +82,12 @@ class PdfService {
   PdfService._internal();
 
   Future<pw.Font> _loadFont() async {
-    final fontData = await rootBundle.load('assets/fonts/OpenSans-Regular.ttf');
+    final fontData = await rootBundle.load('assets/fonts/Poppins-Regular.ttf');
     return pw.Font.ttf(fontData);
   }
 
   Future<pw.Font> _loadBoldFont() async {
-    final fontData = await rootBundle.load('assets/fonts/OpenSans-Bold.ttf');
+    final fontData = await rootBundle.load('assets/fonts/Poppins-Bold.ttf');
     return pw.Font.ttf(fontData);
   }
 
@@ -96,18 +96,36 @@ class PdfService {
   }
 
   Future<pw.Widget> buildHeader(String title) async {
-    final logo = await imageFromAssetBundle('assets/images/logo.png');
-    return pw.Row(
-      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-      children: [
-        pw.Image(logo, width: 50, height: 50),
-        pw.Text(title,
-            style: pw.TextStyle(
-                fontSize: 20, fontWeight: pw.FontWeight.bold, color: PdfColors.green)),
-        pw.Text(formatDate(DateTime.now()),
-            style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey)),
-      ],
-    );
+    try {
+      final logo = await imageFromAssetBundle('assets/images/logo.png');
+      return pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Image(logo, width: 50, height: 50),
+          pw.Text(title,
+              style: pw.TextStyle(
+                  fontSize: 20,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.green)),
+          pw.Text(formatDate(DateTime.now()),
+              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey)),
+        ],
+      );
+    } catch (e) {
+      // If logo not found, return header without logo
+      return pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(title,
+              style: pw.TextStyle(
+                  fontSize: 20,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.green)),
+          pw.Text(formatDate(DateTime.now()),
+              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey)),
+        ],
+      );
+    }
   }
 
   pw.Widget buildFooter(int pageNumber, int totalPages) {
@@ -125,7 +143,9 @@ class PdfService {
       children: [
         pw.Text(title,
             style: pw.TextStyle(
-                fontSize: 14, fontWeight: pw.FontWeight.bold, color: PdfColors.green)),
+                fontSize: 14,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.green)),
         pw.SizedBox(height: 4),
         pw.Text(content, style: const pw.TextStyle(fontSize: 12)),
         pw.SizedBox(height: 10),
@@ -134,7 +154,7 @@ class PdfService {
   }
 
   pw.Widget buildTable(List<List<String>> data) {
-    return pw.Table.fromTextArray(
+    return pw.TableHelper.fromTextArray(
       headers: data.first,
       data: data.sublist(1),
       headerStyle: pw.TextStyle(
@@ -146,9 +166,8 @@ class PdfService {
     );
   }
 
-  Future<pw.Widget> buildImageSection(File image, String caption) async {
+  pw.Widget buildImageSection(Uint8List imageBytes, String caption) {
     try {
-      final imageBytes = await image.readAsBytes();
       final imageWidget = pw.MemoryImage(imageBytes);
       return pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -169,6 +188,19 @@ class PdfService {
     final pdf = pw.Document();
     final font = await _loadFont();
     final boldFont = await _loadBoldFont();
+    final header = await buildHeader('Crop Analysis Report');
+
+    // Pre-load images
+    final List<Uint8List> imageBytesList = [];
+    if (data.images != null) {
+      for (var img in data.images!) {
+        try {
+          imageBytesList.add(await img.readAsBytes());
+        } catch (e) {
+          // Silently skip failed images
+        }
+      }
+    }
 
     pdf.addPage(
       pw.MultiPage(
@@ -176,7 +208,7 @@ class PdfService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         build: (context) => [
-          await buildHeader('Crop Analysis Report'),
+          header,
           pw.SizedBox(height: 20),
           buildTextSection('Crop Name', data.cropName),
           buildTextSection('Crop Type', data.cropType),
@@ -187,9 +219,9 @@ class PdfService {
           if (data.metrics != null && data.metrics!.isNotEmpty)
             buildTable([
               ['Metric', 'Value'],
-              ...data.metrics!.entries.map((e) => [e.key, e.value.toString()]).toList(),
+              ...data.metrics!.entries.map((e) => [e.key, e.value.toString()]),
             ]),
-          if (data.images != null && data.images!.isNotEmpty)
+          if (imageBytesList.isNotEmpty)
             pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
@@ -203,8 +235,8 @@ class PdfService {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    for (var img in data.images!)
-                      await buildImageSection(img, 'Crop Image'),
+                    for (var imgBytes in imageBytesList)
+                      buildImageSection(imgBytes, 'Crop Image'),
                   ],
                 ),
               ],
@@ -220,6 +252,19 @@ class PdfService {
     final pdf = pw.Document();
     final font = await _loadFont();
     final boldFont = await _loadBoldFont();
+    final header = await buildHeader('Disease Detection Report');
+
+    // Pre-load images
+    final List<Uint8List> imageBytesList = [];
+    if (data.images != null) {
+      for (var img in data.images!) {
+        try {
+          imageBytesList.add(await img.readAsBytes());
+        } catch (e) {
+          // Silently skip failed images
+        }
+      }
+    }
 
     pdf.addPage(
       pw.MultiPage(
@@ -227,16 +272,17 @@ class PdfService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         build: (context) => [
-          await buildHeader('Disease Detection Report'),
+          header,
           pw.SizedBox(height: 20),
           buildTextSection('Disease Name', data.diseaseName),
           buildTextSection('Disease Type', data.diseaseType),
           buildTextSection('Detection Date', formatDate(data.detectionDate)),
           buildTextSection('Severity Level', data.severityLevel),
-          buildTextSection('Affected Area', '${data.affectedArea.toStringAsFixed(2)}%'),
+          buildTextSection(
+              'Affected Area', '${data.affectedArea.toStringAsFixed(2)}%'),
           buildTextSection('Treatment Recommendations', data.treatment),
           buildTextSection('Prevention Tips', data.preventionTips),
-          if (data.images != null && data.images!.isNotEmpty)
+          if (imageBytesList.isNotEmpty)
             pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
@@ -250,8 +296,8 @@ class PdfService {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    for (var img in data.images!)
-                      await buildImageSection(img, 'Disease Image'),
+                    for (var imgBytes in imageBytesList)
+                      buildImageSection(imgBytes, 'Disease Image'),
                   ],
                 ),
               ],
@@ -267,6 +313,7 @@ class PdfService {
     final pdf = pw.Document();
     final font = await _loadFont();
     final boldFont = await _loadBoldFont();
+    final header = await buildHeader('Field Management Report');
 
     pdf.addPage(
       pw.MultiPage(
@@ -274,7 +321,7 @@ class PdfService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         build: (context) => [
-          await buildHeader('Field Management Report'),
+          header,
           pw.SizedBox(height: 20),
           buildTextSection('Field Name', data.fieldName),
           buildTextSection('Location', data.location),
@@ -296,6 +343,7 @@ class PdfService {
     final pdf = pw.Document();
     final font = await _loadFont();
     final boldFont = await _loadBoldFont();
+    final header = await buildHeader('Summary Report');
 
     pdf.addPage(
       pw.MultiPage(
@@ -303,7 +351,7 @@ class PdfService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         build: (context) => [
-          await buildHeader('Summary Report'),
+          header,
           pw.SizedBox(height: 20),
           buildTable([
             ['Type', 'Name', 'Date', 'Details'],
@@ -332,7 +380,7 @@ class PdfService {
               } else {
                 return ['Unknown', '-', '-', '-'];
               }
-            }).toList(),
+            }),
           ]),
         ],
         footer: (context) => buildFooter(context.pageNumber, context.pagesCount),
@@ -356,17 +404,22 @@ class PdfService {
   Future<void> sharePdf(pw.Document pdf, String filename) async {
     try {
       final file = await savePdf(pdf, filename);
-      await Share.shareXFiles([XFile(file.path)], text: 'Crop Analyzer Report');
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'Crop Analyzer Report',
+      );
     } catch (e) {
       throw Exception('Error sharing PDF: $e');
     }
   }
 
   Future<void> previewPdf(pw.Document pdf) async {
-    await Printing.layoutPdf(onLayout: (PdfPageFormat format) async => pdf.save());
+    await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdf.save());
   }
 
   Future<void> printPdf(pw.Document pdf) async {
-    await Printing.layoutPdf(onLayout: (PdfPageFormat format) async => pdf.save());
+    await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdf.save());
   }
 }

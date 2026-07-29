@@ -1,0 +1,68 @@
+{
+  "crops": [
+    {
+      "id": "1",
+      "name": "Wheat",
+      "biomass": 450.5,
+      "nitrogen": 2.8,
+      "image_path": "lib/assets/images/crops/wheat.jpg",
+      "description": "Common wheat crop - high biomass, moderate nitrogen"
+    },
+    {
+      "id": "2",
+      "name": "Rice",
+      "biomass": 520.3,
+      "nitrogen": 3.2,
+      "image_path": "lib/assets/images/crops/rice.jpg",
+      "description": "Rice paddy - very high biomass, good nitrogen content"
+    },
+    {
+      "id": "3",
+      "name": "Corn",
+      "biomass": 680.7,
+      "nitrogen": 3.5,
+      "image_path": "lib/assets/images/crops/corn.jpg",
+      "description": "Maize/Corn - highest biomass, excellent nitrogen"
+    },
+    {
+      "id": "4",
+      "name": "Soybean",
+      "biomass": 380.2,
+      "nitrogen": 4.1,
+      "image_path": "lib/assets/images/crops/soybean.jpg",
+      "description": "Soybean - moderate biomass, highest nitrogen (nitrogen-fixing)"
+    },
+    {
+      "id": "5",
+      "name": "Barley",
+      "biomass": 420.8,
+      "nitrogen": 2.6,
+      "image_path": "lib/assets/images/crops/barley.jpg",
+      "description": "Barley - good biomass, moderate nitrogen"
+    },
+    {
+      "id": "6",
+      "name": "Cotton",
+      "biomass": 350.4,
+      "nitrogen": 2.9,
+      "image_path": "lib/assets/images/crops/cotton.jpg",
+      "description": "Cotton - moderate biomass and nitrogen"
+    },
+    {
+      "id": "7",
+      "name": "Sugarcane",
+      "biomass": 850.6,
+      "nitrogen": 2.4,
+      "image_path": "lib/assets/images/crops/sugarcane.jpg",
+      "description": "Sugarcane - extremely high biomass, lower nitrogen"
+    },
+    {
+      "id": "8",
+      "name": "Potato",
+      "biomass": 320.5,
+      "nitrogen": 3.3,
+      "image_path": "lib/assets/images/crops/potato.jpg",
+      "description": "Potato - moderate biomass, good nitrogen"
+    }
+  ]
+}

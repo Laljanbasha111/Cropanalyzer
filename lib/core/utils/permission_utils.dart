@@ -93,10 +93,6 @@ class PermissionUtils {
   // GENERAL HELPERS
   // -----------------------------
 
-  static Future<void> openAppSettings() async {
-    await PermissionHandlerPlatform.instance.openAppSettings();
-  }
-
   static Future<void> showPermissionDeniedDialog(
       BuildContext context, String permission) async {
     await showDialog(

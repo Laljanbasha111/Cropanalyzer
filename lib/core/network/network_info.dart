@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';  // ✅ Updated import
+import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 import 'package:http/http.dart' as http;
 
 enum ConnectionType {
@@ -29,7 +29,7 @@ class NetworkInfo {
   NetworkInfo._internal();
 
   final Connectivity _connectivity = Connectivity();
-  final InternetConnection _internetChecker = InternetConnection();  // ✅ Updated class name
+  final InternetConnection _internetChecker = InternetConnection();
   final StreamController<bool> _connectionStatusController = StreamController<bool>.broadcast();
   final StreamController<ConnectionType> _connectionTypeController = StreamController<ConnectionType>.broadcast();
 
@@ -49,7 +49,7 @@ class NetworkInfo {
 
     final connectivityResult = await _connectivity.checkConnectivity();
     _connectionType = _mapConnectivityResult(connectivityResult);
-    _isConnected = await _internetChecker.hasInternetAccess;  // ✅ Updated method name
+    _isConnected = await _internetChecker.hasInternetAccess;
     _connectionQuality = await getConnectionQuality();
     _networkSpeedMbps = await getNetworkSpeed();
     _listenToConnectivityChanges();
@@ -59,7 +59,7 @@ class NetworkInfo {
   // -------------------- Connectivity Check --------------------
   Future<bool> isConnected() async {
     if (_isOfflineMode) return false;
-    _isConnected = await _internetChecker.hasInternetAccess;  // ✅ Updated method name
+    _isConnected = await _internetChecker.hasInternetAccess;
     return _isConnected;
   }
 
@@ -80,7 +80,6 @@ class NetworkInfo {
     return _connectionType;
   }
 
-  // ✅ Fixed: Handle List<ConnectivityResult>
   ConnectionType _mapConnectivityResult(List<ConnectivityResult> results) {
     if (results.isEmpty || results.contains(ConnectivityResult.none)) {
       return ConnectionType.none;
@@ -137,22 +136,25 @@ class NetworkInfo {
   }
 
   // -------------------- Connectivity Stream --------------------
-  Stream<bool> onConnectivityChanged() => _connectionStatusController.stream;
-  Stream<ConnectionType> onConnectionTypeChanged() => _connectionTypeController.stream;
+  /// Stream that emits connection status changes (true = connected, false = disconnected)
+  Stream<bool> get connectionStatusStream => _connectionStatusController.stream;
+
+  /// Stream that emits connection type changes
+  Stream<ConnectionType> get connectionTypeStream => _connectionTypeController.stream;
 
   void _listenToConnectivityChanges() {
-    // ✅ Listen to connectivity changes (List<ConnectivityResult>)
+    // Listen to connectivity changes
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen((List<ConnectivityResult> results) async {
       final newType = _mapConnectivityResult(results);
 
       if (newType != _connectionType) {
         _connectionType = newType;
         _connectionTypeController.add(_connectionType);
-        onConnectionTypeChangedCallback?.call(_connectionType);
+        _onConnectionTypeChangedCallback?.call(_connectionType);
       }
     });
 
-    // ✅ Listen to internet status changes
+    // Listen to internet status changes
     _internetSubscription = _internetChecker.onStatusChange.listen((InternetStatus status) {
       final connected = status == InternetStatus.connected;
 
@@ -161,9 +163,9 @@ class NetworkInfo {
         _connectionStatusController.add(_isConnected);
 
         if (_isConnected) {
-          onConnectedCallback?.call();
+          _onConnectedCallback?.call();
         } else {
-          onDisconnectedCallback?.call();
+          _onDisconnectedCallback?.call();
         }
       }
     });
@@ -224,14 +226,20 @@ class NetworkInfo {
     return -1;
   }
 
-  // -------------------- Network Events --------------------
-  VoidCallback? onConnectedCallback;
-  VoidCallback? onDisconnectedCallback;
-  Function(ConnectionType)? onConnectionTypeChangedCallback;
+  // -------------------- Network Events (Callbacks) --------------------
+  VoidCallback? _onConnectedCallback;
+  VoidCallback? _onDisconnectedCallback;
+  Function(ConnectionType)? _onConnectionTypeChangedCallback;
 
-  void onConnected(VoidCallback callback) => onConnectedCallback = callback;
-  void onDisconnected(VoidCallback callback) => onDisconnectedCallback = callback;
-  void onConnectionTypeChanged(Function(ConnectionType) callback) => onConnectionTypeChangedCallback = callback;
+  /// Set callback for when network connects
+  void setOnConnectedCallback(VoidCallback callback) => _onConnectedCallback = callback;
+
+  /// Set callback for when network disconnects
+  void setOnDisconnectedCallback(VoidCallback callback) => _onDisconnectedCallback = callback;
+
+  /// Set callback for when connection type changes
+  void setOnConnectionTypeChangedCallback(Function(ConnectionType) callback) =>
+      _onConnectionTypeChangedCallback = callback;
 
   // -------------------- Network Statistics --------------------
   Map<String, dynamic> getNetworkStats() {

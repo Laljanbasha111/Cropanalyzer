@@ -1,13 +1,6 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import '../../../app/theme/app_colors.dart';
 
-/// Comparison Screen for Crop Analyzer app.
-/// Allows users to select multiple saved analyses (2–4) and compare them side by side.
-/// Displays images, health status, confidence, summary, and timestamps.
 class ComparisonScreen extends StatefulWidget {
   const ComparisonScreen({super.key});
 
@@ -16,74 +9,75 @@ class ComparisonScreen extends StatefulWidget {
 }
 
 class _ComparisonScreenState extends State<ComparisonScreen> {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final List<Map<String, dynamic>> _selectedAnalyses = [];
+  final int _maxComparisons = 3;
 
-  bool _isLoading = true;
-  bool _isError = false;
-  bool _isComparing = false;
-  List<Map<String, dynamic>> _analyses = [];
-  final List<String> _selectedIds = [];
+  // Mock data - Replace with actual data from HistoryProvider
+  final List<Map<String, dynamic>> _mockAnalyses = [
+    {
+      'id': '1',
+      'cropType': 'Wheat',
+      'healthStatus': 'Healthy',
+      'confidence': 92.5,
+      'date': '2026-07-20',
+      'imagePath': null,
+      'diseases': 0,
+    },
+    {
+      'id': '2',
+      'cropType': 'Rice',
+      'healthStatus': 'Moderate',
+      'confidence': 78.3,
+      'date': '2026-07-19',
+      'imagePath': null,
+      'diseases': 1,
+    },
+    {
+      'id': '3',
+      'cropType': 'Corn',
+      'healthStatus': 'Poor',
+      'confidence': 65.8,
+      'date': '2026-07-18',
+      'imagePath': null,
+      'diseases': 2,
+    },
+    {
+      'id': '4',
+      'cropType': 'Wheat',
+      'healthStatus': 'Moderate',
+      'confidence': 85.5,
+      'date': '2026-07-17',
+      'imagePath': null,
+      'diseases': 1,
+    },
+  ];
 
   @override
   void initState() {
     super.initState();
-    _fetchAnalysisHistory();
+    _loadAnalyses();
   }
 
-  /// Fetches saved analyses from Firestore for the current user.
-  Future<void> _fetchAnalysisHistory() async {
-    try {
-      final user = _auth.currentUser;
-      if (user == null) throw Exception('User not logged in.');
-
-      final snapshot = await _firestore
-          .collection('analysis_history')
-          .where('userId', isEqualTo: user.uid)
-          .orderBy('timestamp', descending: true)
-          .get();
-
-      final data = snapshot.docs.map((doc) {
-        final d = doc.data();
-        return {
-          'id': doc.id,
-          'imagePath': d['imagePath'],
-          'health': d['health'],
-          'confidence': d['confidence'],
-          'summary': d['summary'],
-          'timestamp': (d['timestamp'] as Timestamp?)?.toDate(),
-        };
-      }).toList();
-
-      if (mounted) {
-        setState(() {
-          _analyses = data;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isError = true;
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  /// Toggles selection of an analysis item.
-  void _toggleSelection(String id) {
+  Future<void> _loadAnalyses() async {
     setState(() {
-      if (_selectedIds.contains(id)) {
-        _selectedIds.remove(id);
+      // Use mock data for now
+    });
+  }
+
+  void _toggleSelection(Map<String, dynamic> analysis) {
+    setState(() {
+      final index = _selectedAnalyses.indexWhere((a) => a['id'] == analysis['id']);
+      if (index != -1) {
+        _selectedAnalyses.removeAt(index);
       } else {
-        if (_selectedIds.length < 4) {
-          _selectedIds.add(id);
+        if (_selectedAnalyses.length < _maxComparisons) {
+          _selectedAnalyses.add(analysis);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('You can select up to 4 analyses only.'),
-              backgroundColor: Colors.orangeAccent,
+            SnackBar(
+              content: Text('You can only compare up to $_maxComparisons analyses'),
+              backgroundColor: Colors.orange,
+              behavior: SnackBarBehavior.floating,
             ),
           );
         }
@@ -91,314 +85,624 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
     });
   }
 
-  /// Returns color based on crop health.
-  Color _getHealthColor(String health) {
-    switch (health.toLowerCase()) {
+  bool _isSelected(Map<String, dynamic> analysis) {
+    return _selectedAnalyses.any((a) => a['id'] == analysis['id']);
+  }
+
+  Color _getHealthColor(String? status) {
+    switch (status?.toLowerCase()) {
       case 'healthy':
-        return Colors.green;
+      case 'good':
+        return const Color(0xFF4CAF50);
       case 'moderate':
-        return Colors.orangeAccent;
+      case 'fair':
+        return const Color(0xFFFFA726);
       case 'poor':
-        return Colors.redAccent;
+      case 'critical':
+        return const Color(0xFFEF5350);
       default:
-        return Colors.grey;
+        return const Color(0xFF9E9E9E);
     }
   }
 
-  /// Builds list view of saved analyses with checkboxes.
-  Widget _buildListView() {
-    if (_analyses.isEmpty) {
-      return const Center(
-        child: Text(
-          'No saved analyses found.\nPerform an analysis to compare results.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.black54, fontSize: 16),
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F5F5),
+      appBar: AppBar(
+        title: const Text(
+          'Compare Analyses',
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: _analyses.length,
-      itemBuilder: (context, index) {
-        final item = _analyses[index];
-        final bool isSelected = _selectedIds.contains(item['id']);
-        final Color healthColor = _getHealthColor(item['health'] ?? 'Unknown');
-        final DateTime? timestamp = item['timestamp'];
-
-        return Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          elevation: 3,
-          margin: const EdgeInsets.only(bottom: 16),
-          child: ListTile(
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: item['imagePath'] != null
-                  ? Image.file(
-                File(item['imagePath']),
-                width: 60,
-                height: 60,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(
-                  width: 60,
-                  height: 60,
-                  color: Colors.grey.shade300,
-                  child: const Icon(Icons.broken_image, color: Colors.grey),
-                ),
-              )
-                  : Container(
-                width: 60,
-                height: 60,
-                color: Colors.grey.shade300,
-                child: const Icon(Icons.image_not_supported, color: Colors.grey),
-              ),
-            ),
-            title: Text(
-              item['health'] ?? 'Unknown',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: healthColor,
-              ),
-            ),
-            subtitle: Text(
-              'Confidence: ${(item['confidence'] ?? 0.0 * 100).toStringAsFixed(1)}%\n'
-                  '${timestamp != null ? timestamp.toLocal().toString().split('.')[0] : ''}',
-              style: const TextStyle(fontSize: 13, color: Colors.black54),
-            ),
-            trailing: Checkbox(
-              value: isSelected,
-              activeColor: AppColors.primary,
-              onChanged: (_) => _toggleSelection(item['id']),
-            ),
-            onTap: () => _toggleSelection(item['id']),
-          ),
-        );
-      },
-    );
-  }
-
-  /// Builds comparison view for selected analyses.
-  Widget _buildComparisonView() {
-    final selectedItems = _analyses
-        .where((item) => _selectedIds.contains(item['id']))
-        .toList();
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: selectedItems.map((item) {
-              final Color healthColor = _getHealthColor(item['health'] ?? 'Unknown');
-              final double confidence = (item['confidence'] ?? 0.0) * 100;
-              final DateTime? timestamp = item['timestamp'];
-              return Container(
-                width: MediaQuery.of(context).size.width /
-                    (selectedItems.length <= 2 ? 2 : 2.2) -
-                    20,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.grey.withOpacity(0.2),
-                      blurRadius: 6,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(12)),
-                      child: item['imagePath'] != null
-                          ? Image.file(
-                        File(item['imagePath']),
-                        height: 120,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            Container(
-                              height: 120,
-                              color: Colors.grey.shade300,
-                              child: const Icon(Icons.broken_image,
-                                  color: Colors.grey),
-                            ),
-                      )
-                          : Container(
-                        height: 120,
-                        color: Colors.grey.shade300,
-                        child: const Icon(Icons.image_not_supported,
-                            color: Colors.grey),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item['health'] ?? 'Unknown',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: healthColor,
-                              fontSize: 16,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          LinearProgressIndicator(
-                            value: confidence / 100,
-                            color: AppColors.primary,
-                            backgroundColor: Colors.grey.shade300,
-                            minHeight: 6,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Confidence: ${confidence.toStringAsFixed(1)}%',
-                            style: const TextStyle(
-                                fontSize: 13, color: Colors.black54),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            item['summary'] ?? 'No summary available.',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: Colors.black54,
-                              height: 1.4,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            timestamp != null
-                                ? 'Date: ${timestamp.toLocal().toString().split('.')[0]}'
-                                : '',
-                            style: const TextStyle(
-                                fontSize: 12, color: Colors.black45),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 30),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              icon: const Icon(Icons.arrow_back, color: Colors.white),
-              label: const Text(
-                'Back to List',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 16,
-                ),
-              ),
+        backgroundColor: const Color(0xFF2E7D32),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => context.pop(),
+        ),
+        actions: [
+          if (_selectedAnalyses.isNotEmpty)
+            TextButton.icon(
               onPressed: () {
-                setState(() => _isComparing = false);
+                setState(() {
+                  _selectedAnalyses.clear();
+                });
+              },
+              icon: const Icon(Icons.clear_all, color: Colors.white),
+              label: const Text(
+                'Clear',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Selection Info Header
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF2E7D32),
+                  Color(0xFF66BB6A),
+                ],
+              ),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  'Select up to $_maxComparisons analyses to compare',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    color: Colors.white,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(_maxComparisons, (index) {
+                    final isSelected = index < _selectedAnalyses.length;
+                    return Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      width: 50,
+                      height: 50,
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white,
+                          width: 2,
+                        ),
+                      ),
+                      child: Center(
+                        child: isSelected
+                            ? const Icon(Icons.check, color: Color(0xFF2E7D32))
+                            : Text(
+                          '${index + 1}',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ],
+            ),
+          ),
+
+          // Analysis List
+          Expanded(
+            child: _mockAnalyses.isEmpty
+                ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.compare_arrows,
+                    size: 80,
+                    color: Colors.grey[400],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No analyses available',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Perform some analyses first',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey[500],
+                    ),
+                  ),
+                ],
+              ),
+            )
+                : ListView.builder(
+              padding: const EdgeInsets.all(20),
+              itemCount: _mockAnalyses.length,
+              itemBuilder: (context, index) {
+                final analysis = _mockAnalyses[index];
+                final isSelected = _isSelected(analysis);
+                return _buildAnalysisCard(analysis, isSelected);
               },
             ),
           ),
         ],
       ),
+      bottomNavigationBar: _selectedAnalyses.length >= 2
+          ? Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.1),
+              blurRadius: 10,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        child: ElevatedButton.icon(
+          onPressed: () => _showComparisonResults(),
+          icon: const Icon(Icons.compare),
+          label: Text(
+            'Compare ${_selectedAnalyses.length} Analyses',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF2E7D32),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            elevation: 4,
+          ),
+        ),
+      )
+          : null,
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final int selectedCount = _selectedIds.length;
+  Widget _buildAnalysisCard(Map<String, dynamic> analysis, bool isSelected) {
+    final cropType = analysis['cropType'] ?? 'Unknown';
+    final healthStatus = analysis['healthStatus'] ?? 'Unknown';
+    final confidence = analysis['confidence'] ?? 0.0;
+    final date = analysis['date'] ?? '';
+    final diseases = analysis['diseases'] ?? 0;
 
-    return Scaffold(
-      backgroundColor: AppColors.getBackgroundColor(false),
-      appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        title: const Text('Compare Analysis'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => context.pop(),
-        ),
-      ),
-      body: _isLoading
-          ? const Center(
-        child: CircularProgressIndicator(
-          color: AppColors.primary,
-          strokeWidth: 3,
-        ),
-      )
-          : _isError
-          ? const Center(
-        child: Text(
-          'Failed to load analysis history.\nPlease try again later.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.black54, fontSize: 16),
-        ),
-      )
-          : _isComparing
-          ? _buildComparisonView()
-          : Column(
-        children: [
-          if (_analyses.isNotEmpty)
-            Container(
-              width: double.infinity,
-              color: Colors.grey.shade100,
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 10),
-              child: Text(
-                '$selectedCount of 4 selected',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              ),
+    return GestureDetector(
+      onTap: () => _toggleSelection(analysis),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected ? const Color(0xFF2E7D32) : Colors.transparent,
+            width: 3,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
             ),
-          Expanded(child: _buildListView()),
-          if (_analyses.isNotEmpty)
-            Container(
+          ],
+        ),
+        child: Stack(
+          children: [
+            Padding(
               padding: const EdgeInsets.all(16),
-              child: SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: selectedCount >= 2
-                        ? AppColors.primary
-                        : Colors.grey.shade400,
-                    shape: RoundedRectangleBorder(
+              child: Row(
+                children: [
+                  // Image or Icon
+                  Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      color: _getHealthColor(healthStatus).withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                  ),
-                  icon: const Icon(Icons.compare, color: Colors.white),
-                  label: const Text(
-                    'Compare',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
+                    child: Icon(
+                      Icons.agriculture,
+                      size: 40,
+                      color: _getHealthColor(healthStatus),
                     ),
                   ),
-                  onPressed: selectedCount >= 2
-                      ? () => setState(() => _isComparing = true)
-                      : null,
-                ),
+                  const SizedBox(width: 16),
+                  // Details
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          cropType,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _getHealthColor(healthStatus).withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                healthStatus,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: _getHealthColor(healthStatus),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${confidence.toStringAsFixed(1)}%',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Icon(Icons.calendar_today, size: 14, color: Colors.grey[600]),
+                            const SizedBox(width: 4),
+                            Text(
+                              date,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Icon(Icons.bug_report, size: 14, color: Colors.grey[600]),
+                            const SizedBox(width: 4),
+                            Text(
+                              '$diseases disease${diseases != 1 ? 's' : ''}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
+            // Selection Indicator
+            if (isSelected)
+              Positioned(
+                top: 12,
+                right: 12,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF2E7D32),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showComparisonResults() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.9,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        builder: (context, scrollController) {
+          return Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(24),
+                topRight: Radius.circular(24),
+              ),
+            ),
+            child: Column(
+              children: [
+                // Handle
+                Container(
+                  margin: const EdgeInsets.only(top: 12, bottom: 8),
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                // Header
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: [
+                      const Text(
+                        'Comparison Results',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+                // Comparison Content
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: scrollController,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildComparisonTable(),
+                        const SizedBox(height: 24),
+                        _buildComparisonCharts(),
+                        const SizedBox(height: 24),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildComparisonTable() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey[300]!),
+      ),
+      child: Column(
+        children: [
+          // Header Row
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF2E7D32).withValues(alpha: 0.1),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(16),
+                topRight: Radius.circular(16),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Expanded(
+                  flex: 2,
+                  child: Text(
+                    'Property',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ),
+                ...List.generate(_selectedAnalyses.length, (index) {
+                  return Expanded(
+                    child: Text(
+                      'Analysis ${index + 1}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+          // Data Rows - ✅ FIXED
+          _buildComparisonRow('Crop Type', _selectedAnalyses.map<String>((a) => (a['cropType'] ?? 'N/A').toString()).toList()),
+          _buildComparisonRow('Health', _selectedAnalyses.map<String>((a) => (a['healthStatus'] ?? 'N/A').toString()).toList()),
+          _buildComparisonRow('Confidence', _selectedAnalyses.map<String>((a) => '${(a['confidence'] ?? 0).toStringAsFixed(1)}%').toList()),
+          _buildComparisonRow('Diseases', _selectedAnalyses.map<String>((a) => (a['diseases'] ?? 0).toString()).toList()),
+          _buildComparisonRow('Date', _selectedAnalyses.map<String>((a) => (a['date'] ?? 'N/A').toString()).toList()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComparisonRow(String label, List<String> values) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Colors.grey[200]!),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: Colors.black87,
+              ),
+            ),
+          ),
+          ...values.map((value) {
+            return Expanded(
+              child: Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Colors.black54,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComparisonCharts() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Visual Comparison',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
+        ),
+        const SizedBox(height: 16),
+        // Confidence Chart
+        // Confidence Chart
+        _buildBarChart(
+          'Confidence Score',
+          _selectedAnalyses
+              .map<double>((a) => ((a['confidence'] ?? 0) as num).toDouble())
+              .toList(),
+          const Color(0xFF2E7D32),
+        ),
+
+        const SizedBox(height: 16),
+
+// Disease Count Chart
+        _buildBarChart(
+          'Disease Count',
+          _selectedAnalyses
+              .map<double>((a) => ((a['diseases'] ?? 0) as num).toDouble())
+              .toList(),
+          const Color(0xFFEF5350),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBarChart(String title, List<double> values, Color color) {
+    final maxValue = values.isNotEmpty ? values.reduce((a, b) => a > b ? a : b) : 1.0;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey[300]!),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.black87,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: List.generate(values.length, (index) {
+              final value = values[index];
+              final height = maxValue > 0 ? (value / maxValue) * 100 : 0.0;
+
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Column(
+                    children: [
+                      Text(
+                        value.toStringAsFixed(1),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: color,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        height: height.clamp(20, 100),
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'A${index + 1}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ),
         ],
       ),
     );
   }
 }
+

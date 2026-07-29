@@ -70,8 +70,9 @@ class LocationService {
     await Geolocator.openLocationSettings();
   }
 
-  Future<LocationData?> getCurrentLocation(
-      {LocationAccuracy accuracy = LocationAccuracy.high}) async {
+  Future<LocationData?> getCurrentLocation({
+    LocationAccuracy accuracy = LocationAccuracy.high,
+  }) async {
     try {
       bool serviceEnabled = await isLocationServiceEnabled();
       if (!serviceEnabled) {
@@ -89,8 +90,10 @@ class LocationService {
       }
 
       final position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: accuracy,
-        timeLimit: const Duration(seconds: 15),
+        locationSettings: LocationSettings(
+          accuracy: accuracy,
+          timeLimit: const Duration(seconds: 15),
+        ),
       );
 
       final placemarks =
@@ -105,7 +108,7 @@ class LocationService {
         speed: position.speed,
         timestamp: position.timestamp ?? DateTime.now(),
         address: place != null
-            ? '${place.street}, ${place.locality}, ${place.country}'
+            ? '${place.street ?? ''}, ${place.locality ?? ''}, ${place.country ?? ''}'
             : null,
         city: place?.locality,
         country: place?.country,
@@ -133,7 +136,7 @@ class LocationService {
         speed: position.speed,
         timestamp: position.timestamp ?? DateTime.now(),
         address: place != null
-            ? '${place.street}, ${place.locality}, ${place.country}'
+            ? '${place.street ?? ''}, ${place.locality ?? ''}, ${place.country ?? ''}'
             : null,
         city: place?.locality,
         country: place?.country,
@@ -144,8 +147,9 @@ class LocationService {
     }
   }
 
-  Stream<LocationData> getLocationStream(
-      {LocationAccuracy accuracy = LocationAccuracy.high}) async* {
+  Stream<LocationData> getLocationStream({
+    LocationAccuracy accuracy = LocationAccuracy.high,
+  }) async* {
     final permission = await checkLocationPermission();
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
@@ -153,7 +157,10 @@ class LocationService {
     }
 
     final positionStream = Geolocator.getPositionStream(
-      locationSettings: LocationSettings(accuracy: accuracy, distanceFilter: 10),
+      locationSettings: LocationSettings(
+        accuracy: accuracy,
+        distanceFilter: 10,
+      ),
     );
 
     await for (final position in positionStream) {
@@ -173,7 +180,7 @@ class LocationService {
       final placemarks = await placemarkFromCoordinates(lat, lon);
       if (placemarks.isEmpty) return null;
       final place = placemarks.first;
-      return '${place.street}, ${place.locality}, ${place.country}';
+      return '${place.street ?? ''}, ${place.locality ?? ''}, ${place.country ?? ''}';
     } catch (e) {
       debugPrint('Error in reverse geocoding: $e');
       return null;
@@ -236,6 +243,8 @@ class LocationService {
         return 'Low Accuracy (Passive)';
       case LocationAccuracy.reduced:
         return 'Reduced Accuracy';
+      case LocationAccuracy.bestForNavigation:
+        return 'Best For Navigation';
       default:
         return 'Unknown Accuracy';
     }

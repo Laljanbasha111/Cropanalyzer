@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import '../../../core/providers/history_provider.dart';
-import '../../../core/models/analysis_model.dart';
-import '../screens/pdf_preview_screen.dart';
+
+import '../../../providers/history_provider.dart';
+import '../../../models/analysis_model.dart';
+import 'screens/pdf_preview_screen.dart';
 
 class ReportHistory extends StatefulWidget {
-  const ReportHistory({Key? key}) : super(key: key);
+  const ReportHistory({super.key});
 
   @override
   State<ReportHistory> createState() => _ReportHistoryState();
@@ -19,7 +20,7 @@ class _ReportHistoryState extends State<ReportHistory> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<HistoryProvider>(context, listen: false).loadReports();
+      Provider.of<HistoryProvider>(context, listen: false).loadCachedHistory();
     });
   }
 
@@ -34,7 +35,7 @@ class _ReportHistoryState extends State<ReportHistory> {
 
     final now = DateTime.now();
     for (var report in reports) {
-      final date = report.date ?? now;
+      final date = report.date;
       final difference = now.difference(date).inDays;
 
       if (difference == 0) {
@@ -71,6 +72,7 @@ class _ReportHistoryState extends State<ReportHistory> {
       case 'rice':
         return Icons.rice_bowl;
       case 'corn':
+      case 'maize':
         return Icons.eco;
       case 'soybean':
         return Icons.spa;
@@ -118,7 +120,7 @@ class _ReportHistoryState extends State<ReportHistory> {
               onTap: () async {
                 Navigator.pop(context);
                 await Provider.of<HistoryProvider>(context, listen: false)
-                    .deleteReport(report.id);
+                    .deleteFromHistory(report.id);
               },
             ),
           ],
@@ -148,7 +150,6 @@ class _ReportHistoryState extends State<ReportHistory> {
   Widget _buildReportCard(AnalysisModel report) {
     final color = _getHealthColor(report.healthScore);
     final icon = _getCropIcon(report.cropType);
-    final date = report.date ?? DateTime.now();
 
     return GestureDetector(
       onTap: () => _openReport(report),
@@ -163,7 +164,7 @@ class _ReportHistoryState extends State<ReportHistory> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               CircleAvatar(
-                backgroundColor: color.withOpacity(0.2),
+                backgroundColor: color.withValues(alpha: 0.2),
                 child: Icon(icon, color: color),
               ),
               const SizedBox(width: 12),
@@ -177,7 +178,7 @@ class _ReportHistoryState extends State<ReportHistory> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${DateFormat('MMM d, yyyy').format(date)} • ${_formatTime(date)}',
+                      '${DateFormat('MMM d, yyyy').format(report.date)} • ${_formatTime(report.date)}',
                       style: const TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                     if (report.location != null)
@@ -191,7 +192,7 @@ class _ReportHistoryState extends State<ReportHistory> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
+                  color: color.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: color),
                 ),
@@ -213,7 +214,11 @@ class _ReportHistoryState extends State<ReportHistory> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         GestureDetector(
-          onTap: () => setState(() => _expandedSections[label] = !expanded),
+          onTap: () {
+            setState(() {
+              _expandedSections[label] = !expanded;
+            });
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
             child: Row(
@@ -237,15 +242,14 @@ class _ReportHistoryState extends State<ReportHistory> {
         ),
         AnimatedCrossFade(
           duration: const Duration(milliseconds: 300),
-          crossFadeState:
-          expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+          crossFadeState: expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
           firstChild: const SizedBox.shrink(),
           secondChild: Padding(
             padding: const EdgeInsets.only(left: 32),
             child: Column(
-              children: List.generate(reports.length, (index) {
-                final report = reports[index];
-                final color = _getHealthColor(report.healthScore);
+              children: reports.asMap().entries.map((entry) {
+                final index = entry.key;
+                final report = entry.value;
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -255,7 +259,7 @@ class _ReportHistoryState extends State<ReportHistory> {
                           Container(width: 2, height: 8, color: Colors.transparent)
                         else
                           Container(width: 2, height: 8, color: Colors.grey.shade400),
-                        _buildTimelineNode(color),
+                        _buildTimelineNode(_getHealthColor(report.healthScore)),
                         if (index == reports.length - 1)
                           Container(width: 2, height: 8, color: Colors.transparent)
                         else
@@ -266,7 +270,7 @@ class _ReportHistoryState extends State<ReportHistory> {
                     Expanded(child: _buildReportCard(report)),
                   ],
                 );
-              }),
+              }).toList(),
             ),
           ),
         ),
@@ -277,28 +281,12 @@ class _ReportHistoryState extends State<ReportHistory> {
   @override
   Widget build(BuildContext context) {
     final historyProvider = Provider.of<HistoryProvider>(context);
-    final reports = historyProvider.reports;
+    final reports = historyProvider.historyList;
     final groupedReports = _groupReportsByDate(reports);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Report History'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.filter_alt),
-            onPressed: () async {
-              final now = DateTime.now();
-              final picked = await showDateRangePicker(
-                context: context,
-                firstDate: DateTime(now.year - 2),
-                lastDate: DateTime(now.year + 1),
-              );
-              if (picked != null) {
-                historyProvider.filterReportsByDate(picked.start, picked.end);
-              }
-            },
-          ),
-        ],
       ),
       body: historyProvider.isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -310,7 +298,9 @@ class _ReportHistoryState extends State<ReportHistory> {
         ),
       )
           : RefreshIndicator(
-        onRefresh: () => historyProvider.loadReports(),
+        onRefresh: () async {
+          await historyProvider.loadCachedHistory();
+        },
         child: ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: groupedReports.entries

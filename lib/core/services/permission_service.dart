@@ -7,6 +7,7 @@ class PermissionService {
   // -----------------------------
   static Future<bool> requestCameraPermission(BuildContext context) async {
     final status = await Permission.camera.request();
+    if (!context.mounted) return status.isGranted;
     return _handlePermissionStatus(context, Permission.camera, status);
   }
 
@@ -19,13 +20,26 @@ class PermissionService {
   // STORAGE / PHOTOS PERMISSION
   // -----------------------------
   static Future<bool> requestStoragePermission(BuildContext context) async {
-    final permission = Permission.photos.isSupported() ? Permission.photos : Permission.storage;
+    Permission permission = Permission.storage;
+
+    // For Android 13+ (API 33+), use photos/videos permissions
+    // For older versions, use storage permission
+    if (await Permission.photos.status != PermissionStatus.denied) {
+      permission = Permission.photos;
+    }
+
     final status = await permission.request();
+    if (!context.mounted) return status.isGranted;
     return _handlePermissionStatus(context, permission, status);
   }
 
   static Future<bool> checkStoragePermission() async {
-    final permission = Permission.photos.isSupported() ? Permission.photos : Permission.storage;
+    Permission permission = Permission.storage;
+
+    if (await Permission.photos.status != PermissionStatus.denied) {
+      permission = Permission.photos;
+    }
+
     final status = await permission.status;
     return status.isGranted;
   }
@@ -35,6 +49,7 @@ class PermissionService {
   // -----------------------------
   static Future<bool> requestLocationPermission(BuildContext context) async {
     final status = await Permission.locationWhenInUse.request();
+    if (!context.mounted) return status.isGranted;
     return _handlePermissionStatus(context, Permission.locationWhenInUse, status);
   }
 
@@ -48,6 +63,7 @@ class PermissionService {
   // -----------------------------
   static Future<bool> requestNotificationPermission(BuildContext context) async {
     final status = await Permission.notification.request();
+    if (!context.mounted) return status.isGranted;
     return _handlePermissionStatus(context, Permission.notification, status);
   }
 
@@ -61,6 +77,7 @@ class PermissionService {
   // -----------------------------
   static Future<bool> requestMicrophonePermission(BuildContext context) async {
     final status = await Permission.microphone.request();
+    if (!context.mounted) return status.isGranted;
     return _handlePermissionStatus(context, Permission.microphone, status);
   }
 
@@ -73,12 +90,17 @@ class PermissionService {
   // CHECK ALL PERMISSIONS
   // -----------------------------
   static Future<Map<Permission, bool>> checkAllPermissions() async {
+    Permission storagePermission = Permission.storage;
+    if (await Permission.photos.status != PermissionStatus.denied) {
+      storagePermission = Permission.photos;
+    }
+
     final permissions = [
       Permission.camera,
       Permission.microphone,
       Permission.locationWhenInUse,
       Permission.notification,
-      Permission.photos.isSupported() ? Permission.photos : Permission.storage,
+      storagePermission,
     ];
 
     final Map<Permission, bool> results = {};
@@ -94,15 +116,22 @@ class PermissionService {
   // -----------------------------
   static Future<Map<Permission, PermissionStatus>> requestAllPermissions(
       BuildContext context) async {
+    Permission storagePermission = Permission.storage;
+    if (await Permission.photos.status != PermissionStatus.denied) {
+      storagePermission = Permission.photos;
+    }
+
     final permissions = [
       Permission.camera,
       Permission.microphone,
       Permission.locationWhenInUse,
       Permission.notification,
-      Permission.photos.isSupported() ? Permission.photos : Permission.storage,
+      storagePermission,
     ];
 
     final results = await permissions.request();
+
+    if (!context.mounted) return results;
 
     for (final entry in results.entries) {
       final permission = entry.key;
@@ -119,7 +148,7 @@ class PermissionService {
   // OPEN APP SETTINGS
   // -----------------------------
   static Future<void> openAppSettings() async {
-    await PermissionHandlerPlatform.instance.openAppSettings();
+    await openAppSettings();
   }
 
   // -----------------------------
@@ -127,6 +156,8 @@ class PermissionService {
   // -----------------------------
   static Future<void> showPermissionDialog(
       BuildContext context, String permission, String reason) async {
+    if (!context.mounted) return;
+
     await showDialog(
       context: context,
       builder: (_) => AlertDialog(
@@ -152,6 +183,8 @@ class PermissionService {
   // -----------------------------
   static Future<void> handlePermissionDenied(
       BuildContext context, String permission) async {
+    if (!context.mounted) return;
+
     await showDialog(
       context: context,
       builder: (_) => AlertDialog(
@@ -180,6 +213,8 @@ class PermissionService {
   // -----------------------------
   static Future<void> handlePermissionPermanentlyDenied(
       BuildContext context, String permission) async {
+    if (!context.mounted) return;
+
     await showDialog(
       context: context,
       builder: (_) => AlertDialog(
@@ -211,6 +246,8 @@ class PermissionService {
   // -----------------------------
   static Future<bool> _handlePermissionStatus(
       BuildContext context, Permission permission, PermissionStatus status) async {
+    if (!context.mounted) return status.isGranted;
+
     final name = getPermissionName(permission);
     if (status.isGranted) {
       return true;
@@ -236,21 +273,20 @@ class PermissionService {
   // GET PERMISSION NAME
   // -----------------------------
   static String getPermissionName(Permission permission) {
-    switch (permission) {
-      case Permission.camera:
-        return 'Camera';
-      case Permission.microphone:
-        return 'Microphone';
-      case Permission.locationWhenInUse:
-      case Permission.locationAlways:
-        return 'Location';
-      case Permission.notification:
-        return 'Notifications';
-      case Permission.photos:
-      case Permission.storage:
-        return 'Storage';
-      default:
-        return 'Unknown';
+    if (permission == Permission.camera) {
+      return 'Camera';
+    } else if (permission == Permission.microphone) {
+      return 'Microphone';
+    } else if (permission == Permission.locationWhenInUse ||
+        permission == Permission.locationAlways) {
+      return 'Location';
+    } else if (permission == Permission.notification) {
+      return 'Notifications';
+    } else if (permission == Permission.photos ||
+        permission == Permission.storage) {
+      return 'Storage';
+    } else {
+      return 'Unknown';
     }
   }
 
@@ -258,21 +294,20 @@ class PermissionService {
   // GET PERMISSION REASON
   // -----------------------------
   static String getPermissionReason(Permission permission) {
-    switch (permission) {
-      case Permission.camera:
-        return 'Camera access is needed to capture crop images for analysis.';
-      case Permission.microphone:
-        return 'Microphone access is needed for voice input and audio features.';
-      case Permission.locationWhenInUse:
-      case Permission.locationAlways:
-        return 'Location access is needed to provide weather and field data for your crops.';
-      case Permission.notification:
-        return 'Notification access is needed to alert you about crop updates and weather changes.';
-      case Permission.photos:
-      case Permission.storage:
-        return 'Storage access is needed to save and upload crop images.';
-      default:
-        return 'This permission is required for app functionality.';
+    if (permission == Permission.camera) {
+      return 'Camera access is needed to capture crop images for analysis.';
+    } else if (permission == Permission.microphone) {
+      return 'Microphone access is needed for voice input and audio features.';
+    } else if (permission == Permission.locationWhenInUse ||
+        permission == Permission.locationAlways) {
+      return 'Location access is needed to provide weather and field data for your crops.';
+    } else if (permission == Permission.notification) {
+      return 'Notification access is needed to alert you about crop updates and weather changes.';
+    } else if (permission == Permission.photos ||
+        permission == Permission.storage) {
+      return 'Storage access is needed to save and upload crop images.';
+    } else {
+      return 'This permission is required for app functionality.';
     }
   }
 

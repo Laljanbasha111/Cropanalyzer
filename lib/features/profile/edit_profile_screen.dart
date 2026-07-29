@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import '../../../core/providers/profile_provider.dart';
+import '../../providers/profile_provider.dart';
 
 class EditProfileScreen extends StatefulWidget {
-  const EditProfileScreen({Key? key}) : super(key: key);
+  const EditProfileScreen({super.key});
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -39,18 +39,28 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void initState() {
     super.initState();
-    final profile = Provider.of<ProfileProvider>(context, listen: false).user;
+    final profile =
+        Provider.of<ProfileProvider>(context, listen: false).currentUser;
+
     if (profile != null) {
-      _nameController.text = profile.name ?? '';
-      _emailController.text = profile.email ?? '';
-      _phoneController.text = profile.phone ?? '';
-      _locationController.text = profile.location ?? '';
-      _farmSizeController.text = profile.farmSize?.toString() ?? '';
-      _bioController.text = profile.bio ?? '';
-      _dob = profile.dob;
-      _gender = profile.gender;
-      _selectedCrops = List<String>.from(profile.cropTypes ?? []);
+      _nameController.text = profile.name;
+      _emailController.text = profile.email;
+      _phoneController.text = profile.phone;
+      _locationController.text = profile.location;
+      _farmSizeController.text = profile.farmSize.toString();
+      _selectedCrops = List<String>.from(profile.crops);
     }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _locationController.dispose();
+    _farmSizeController.dispose();
+    _bioController.dispose();
+    super.dispose();
   }
 
   Future<void> _pickProfileImage() async {
@@ -106,18 +116,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _isLoading = true);
     try {
       final profileProvider = Provider.of<ProfileProvider>(context, listen: false);
-      await profileProvider.updateUserProfile(
-        name: _nameController.text.trim(),
-        email: _emailController.text.trim(),
-        phone: _phoneController.text.trim(),
-        location: _locationController.text.trim(),
-        farmSize: double.tryParse(_farmSizeController.text.trim()) ?? 0,
-        bio: _bioController.text.trim(),
-        dob: _dob,
-        gender: _gender,
-        cropTypes: _selectedCrops,
-        profileImage: _profileImage,
-      );
+      final current = profileProvider.currentUser;
+
+      if (current != null) {
+        final updatedUser = current.copyWith(
+          name: _nameController.text.trim(),
+          email: _emailController.text.trim(),
+          phone: _phoneController.text.trim(),
+          location: _locationController.text.trim(),
+          farmSize:
+          double.tryParse(_farmSizeController.text.trim()) ?? 0,
+          crops: _selectedCrops,
+        );
+
+        await profileProvider.updateProfile(updatedUser);
+
+        if (_profileImage != null) {
+          await profileProvider.uploadProfileImage(_profileImage!);
+        }
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Profile updated successfully')),
@@ -125,9 +142,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error updating profile: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error updating profile: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -218,6 +237,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             if (custom != null && custom.isNotEmpty) {
               setState(() => _selectedCrops.add(custom));
             }
+            controller.dispose();
           },
         ),
       ],
@@ -227,10 +247,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return WillPopScope(
-      onWillPop: () async {
-        final discard = await _showDiscardDialog();
-        return discard;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) async {
+        if (didPop) return;
+        final shouldPop = await _showDiscardDialog();
+        if (shouldPop && context.mounted) {
+          Navigator.of(context).pop();
+        }
       },
       child: Scaffold(
         appBar: AppBar(
@@ -359,7 +383,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text('Crop Types',
-                      style: theme.textTheme.subtitle1?.copyWith(fontWeight: FontWeight.bold)),
+                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
                 ),
                 const SizedBox(height: 8),
                 _buildCropChips(),
@@ -433,4 +457,3 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 }
-

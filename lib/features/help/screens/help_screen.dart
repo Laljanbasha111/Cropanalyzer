@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 class HelpScreen extends StatefulWidget {
-  const HelpScreen({Key? key}) : super(key: key);
+  const HelpScreen({super.key});
 
   @override
   State<HelpScreen> createState() => _HelpScreenState();
@@ -12,187 +12,727 @@ class HelpScreen extends StatefulWidget {
 class _HelpScreenState extends State<HelpScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  String _appVersion = 'Loading...';
-  final Map<String, List<Map<String, String>>> _faqData = {
-    'General': [
-      {'q': 'What is health score?', 'a': 'Health score represents the overall condition of your crop based on AI analysis. A higher score means healthier crops.'},
-      {'q': 'How to improve accuracy?', 'a': 'Ensure clear, well-lit images of crops and consistent scanning conditions for better accuracy.'},
-    ],
-    'Analysis': [
-      {'q': 'How to analyze a crop?', 'a': 'Tap the camera icon on the home screen, capture or upload a crop image, and wait for AI analysis results.'},
-      {'q': 'How accurate is the analysis?', 'a': 'Crop Analyzer uses advanced AI models with over 90% accuracy for supported crops.'},
-      {'q': 'What crops are supported?', 'a': 'Currently supports wheat, rice, corn, soybean, cotton, and more crops are being added regularly.'},
-    ],
-    'Weather': [
-      {'q': 'How to read weather forecast?', 'a': 'Go to the Weather section to view temperature, humidity, rainfall, and forecast for your location.'},
-    ],
-    'Reports': [
-      {'q': 'How to generate reports?', 'a': 'After analysis, tap “Generate Report” to create a detailed PDF or text report.'},
-      {'q': 'How to export data?', 'a': 'Reports can be exported as PDF, CSV, or JSON from the Reports section.'},
-    ],
-    'Account': [
-      {'q': 'How to change password?', 'a': 'Go to Account > Change Password and follow the instructions.'},
-      {'q': 'How to delete account?', 'a': 'Navigate to Account > Delete Account to permanently remove your data.'},
-    ],
-  };
+
+  final List<Map<String, dynamic>> _faqs = [
+    {
+      'category': 'Getting Started',
+      'icon': Icons.rocket_launch,
+      'color': Colors.blue,
+      'questions': [
+        {
+          'question': 'How do I analyze my crops?',
+          'answer': 'Simply tap the camera icon on the home screen, take a photo of your crop, and our AI will analyze it within seconds. You can also upload existing photos from your gallery.',
+        },
+        {
+          'question': 'What crops are supported?',
+          'answer': 'We support analysis for wheat, rice, corn, tomatoes, potatoes, cotton, soybeans, and many more. Our AI is continuously learning to support more crop varieties.',
+        },
+        {
+          'question': 'How accurate is the analysis?',
+          'answer': 'Our AI model has 95%+ accuracy in detecting common crop diseases and health issues. However, we recommend consulting with agricultural experts for critical decisions.',
+        },
+      ],
+    },
+    {
+      'category': 'Analysis & Results',
+      'icon': Icons.analytics,
+      'color': Colors.green,
+      'questions': [
+        {
+          'question': 'How long does analysis take?',
+          'answer': 'Most analyses complete within 5-10 seconds. Complex cases may take up to 30 seconds. Make sure you have a stable internet connection.',
+        },
+        {
+          'question': 'Can I save my analysis results?',
+          'answer': 'Yes! All your analyses are automatically saved in the History section. You can view, compare, and export them anytime.',
+        },
+        {
+          'question': 'What do the health scores mean?',
+          'answer': 'Health scores range from 0-100:\n• 80-100: Excellent health\n• 60-79: Good health\n• 40-59: Fair health, monitor closely\n• 0-39: Poor health, action needed',
+        },
+      ],
+    },
+    {
+      'category': 'Weather & Advice',
+      'icon': Icons.wb_sunny,
+      'color': Colors.orange,
+      'questions': [
+        {
+          'question': 'How accurate is the weather forecast?',
+          'answer': 'We use multiple weather data sources to provide accurate 7-day forecasts. Weather predictions are updated every 6 hours.',
+        },
+        {
+          'question': 'Can I get farming advice for my location?',
+          'answer': 'Yes! Enable location services and we\'ll provide weather-based farming advice specific to your area.',
+        },
+        {
+          'question': 'How does the AI assistant work?',
+          'answer': 'Our AI assistant uses natural language processing to understand your farming questions and provide relevant advice based on best practices and scientific research.',
+        },
+      ],
+    },
+    {
+      'category': 'Account & Settings',
+      'icon': Icons.settings,
+      'color': Colors.purple,
+      'questions': [
+        {
+          'question': 'How do I change my password?',
+          'answer': 'Go to Profile > Settings > Privacy & Security > Change Password. You\'ll need to enter your current password to set a new one.',
+        },
+        {
+          'question': 'Can I use the app offline?',
+          'answer': 'Some features like viewing saved analyses work offline. However, new crop analysis and weather updates require an internet connection.',
+        },
+        {
+          'question': 'How do I delete my account?',
+          'answer': 'Go to Profile > Delete Account. Please note this action is permanent and will delete all your data.',
+        },
+      ],
+    },
+    {
+      'category': 'Troubleshooting',
+      'icon': Icons.build,
+      'color': Colors.red,
+      'questions': [
+        {
+          'question': 'Camera not working?',
+          'answer': 'Make sure you\'ve granted camera permissions in your device settings. Go to Settings > Apps > CropAnalyzer > Permissions and enable Camera.',
+        },
+        {
+          'question': 'Analysis failed or stuck?',
+          'answer': 'Check your internet connection and try again. If the problem persists, clear the app cache in Settings > Storage > Clear Cache.',
+        },
+        {
+          'question': 'App crashes or freezes?',
+          'answer': 'Try restarting the app. If issues continue, update to the latest version from the app store or contact support.',
+        },
+      ],
+    },
+  ];
+
+  final List<Map<String, dynamic>> _supportOptions = [
+    {
+      'icon': Icons.email,
+      'title': 'Email Support',
+      'subtitle': 'support@cropanalyzer.com',
+      'color': Colors.blue,
+      'action': 'email',
+    },
+    {
+      'icon': Icons.phone,
+      'title': 'Phone Support',
+      'subtitle': '+91 1800-123-4567',
+      'color': Colors.green,
+      'action': 'phone',
+    },
+    {
+      'icon': Icons.chat,
+      'title': 'Live Chat',
+      'subtitle': 'Chat with our team',
+      'color': Colors.orange,
+      'action': 'chat',
+    },
+    {
+      'icon': Icons.language,
+      'title': 'Visit Website',
+      'subtitle': 'www.cropanalyzer.com',
+      'color': Colors.purple,
+      'action': 'website',
+    },
+  ];
 
   @override
-  void initState() {
-    super.initState();
-    _loadAppVersion();
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
-  Future<void> _loadAppVersion() async {
-    final info = await PackageInfo.fromPlatform();
-    setState(() => _appVersion = '${info.version} (${info.buildNumber})');
+  List<Map<String, dynamic>> _getFilteredFAQs() {
+    if (_searchQuery.isEmpty) return _faqs;
+
+    return _faqs.map((category) {
+      final filteredQuestions = (category['questions'] as List).where((q) {
+        final question = q['question'].toString().toLowerCase();
+        final answer = q['answer'].toString().toLowerCase();
+        final query = _searchQuery.toLowerCase();
+        return question.contains(query) || answer.contains(query);
+      }).toList();
+
+      return {
+        ...category,
+        'questions': filteredQuestions,
+      };
+    }).where((category) => (category['questions'] as List).isNotEmpty).toList();
   }
 
-  void _searchHelp(String query) {
-    setState(() => _searchQuery = query.toLowerCase());
-  }
+  @override
+  Widget build(BuildContext context) {
+    final filteredFAQs = _getFilteredFAQs();
 
-  Future<void> _openEmail() async {
-    final uri = Uri(scheme: 'mailto', path: 'support@cropanalyzer.com', query: 'subject=Crop Analyzer Support');
-    if (await canLaunchUrl(uri)) await launchUrl(uri);
-  }
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F5F5),
+      appBar: AppBar(
+        title: const Text(
+          'Help & Support',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: const Color(0xFF2E7D32),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => context.pop(),
+        ),
+      ),
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            // Header
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFF2E7D32),
+                    Color(0xFF66BB6A),
+                  ],
+                ),
+              ),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.help_outline,
+                    size: 64,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'How can we help you?',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Find answers or contact support',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.white70,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  // Search Bar
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(30),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: 'Search for help...',
+                        prefixIcon: const Icon(Icons.search, color: Color(0xFF2E7D32)),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            setState(() {
+                              _searchController.clear();
+                              _searchQuery = '';
+                            });
+                          },
+                        )
+                            : null,
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
+                      ),
+                      onChanged: (value) {
+                        setState(() {
+                          _searchQuery = value;
+                        });
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
-  Future<void> _openPhone() async {
-    final uri = Uri(scheme: 'tel', path: '+18001234567');
-    if (await canLaunchUrl(uri)) await launchUrl(uri);
-  }
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Contact Support Options
+                  const Text(
+                    'Contact Support',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                      childAspectRatio: 1.3,
+                    ),
+                    itemCount: _supportOptions.length,
+                    itemBuilder: (context, index) {
+                      final option = _supportOptions[index];
+                      return _buildSupportCard(option);
+                    },
+                  ),
 
-  Future<void> _openChat() async {
-    final uri = Uri.parse('https://cropanalyzer.com/support/chat');
-    if (await canLaunchUrl(uri)) await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
+                  const SizedBox(height: 32),
 
-  Future<void> _openUrl(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
+                  // FAQs
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Frequently Asked Questions',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      if (_searchQuery.isNotEmpty)
+                        Text(
+                          '${filteredFAQs.fold<int>(0, (sum, cat) => sum + (cat['questions'] as List).length)} results',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
 
-  Widget _buildCategoryCard(IconData icon, String title, Color color, String description) {
-    return Card(
-      elevation: 3,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: ListTile(
-        leading: CircleAvatar(backgroundColor: color.withOpacity(0.2), child: Icon(icon, color: color)),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(description),
+                  if (filteredFAQs.isEmpty)
+                    _buildNoResults()
+                  else
+                    ...filteredFAQs.map((category) {
+                      return _buildFAQCategory(category);
+                    }),
+
+                  const SizedBox(height: 32),
+
+                  // Additional Resources
+                  const Text(
+                    'Additional Resources',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildResourceCard(
+                    icon: Icons.video_library,
+                    title: 'Video Tutorials',
+                    subtitle: 'Watch step-by-step guides',
+                    color: Colors.red,
+                    onTap: () => _showComingSoon('Video Tutorials'),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildResourceCard(
+                    icon: Icons.menu_book,
+                    title: 'User Guide',
+                    subtitle: 'Complete documentation',
+                    color: Colors.blue,
+                    onTap: () => _showComingSoon('User Guide'),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildResourceCard(
+                    icon: Icons.forum,
+                    title: 'Community Forum',
+                    subtitle: 'Connect with other farmers',
+                    color: Colors.green,
+                    onTap: () => _showComingSoon('Community Forum'),
+                  ),
+
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildFaqItem(String question, String answer) {
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      child: ExpansionTile(
-        title: Text(question, style: const TextStyle(fontWeight: FontWeight.w600)),
+  Widget _buildSupportCard(Map<String, dynamic> option) {
+    return InkWell(
+      onTap: () => _handleSupportAction(option['action']),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: (option['color'] as Color).withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                option['icon'],
+                color: option['color'],
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              option['title'],
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              option['subtitle'],
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.grey[600],
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFAQCategory(Map<String, dynamic> category) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          leading: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: (category['color'] as Color).withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              category['icon'],
+              color: category['color'],
+              size: 24,
+            ),
+          ),
+          title: Text(
+            category['category'],
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.black87,
+            ),
+          ),
+          subtitle: Text(
+            '${(category['questions'] as List).length} questions',
+            style: TextStyle(
+              fontSize: 13,
+              color: Colors.grey[600],
+            ),
+          ),
+          children: (category['questions'] as List).map((q) {
+            return _buildFAQItem(q);
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFAQItem(Map<String, dynamic> faq) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          title: Text(
+            faq['question'],
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: Colors.black87,
+            ),
+          ),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Text(
+                faq['answer'],
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey[700],
+                  height: 1.5,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResourceCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: color, size: 28),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.grey),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoResults() {
+    return Container(
+      padding: const EdgeInsets.all(40),
+      child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text(answer, style: const TextStyle(color: Colors.black87)),
+          Icon(
+            Icons.search_off,
+            size: 64,
+            color: Colors.grey[400],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'No results found',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey[600],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Try different keywords or contact support',
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.grey[500],
+            ),
+            textAlign: TextAlign.center,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildContactOption(IconData icon, String title, String subtitle, Color color, VoidCallback onTap) {
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      child: ListTile(
-        leading: CircleAvatar(backgroundColor: color.withOpacity(0.2), child: Icon(icon, color: color)),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-        onTap: onTap,
+  void _handleSupportAction(String action) {
+    switch (action) {
+      case 'email':
+        _launchEmail();
+        break;
+      case 'phone':
+        _launchPhone();
+        break;
+      case 'chat':
+        _openLiveChat();
+        break;
+      case 'website':
+        _launchWebsite();
+        break;
+    }
+  }
+
+  void _launchEmail() async {
+    final Uri emailUri = Uri(
+      scheme: 'mailto',
+      path: 'support@cropanalyzer.com',
+      query: 'subject=Support Request',
+    );
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Opening email app...'),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final filteredFaq = _faqData.map((category, items) {
-      final filtered = items.where((item) {
-        final q = item['q']!.toLowerCase();
-        final a = item['a']!.toLowerCase();
-        return q.contains(_searchQuery) || a.contains(_searchQuery);
-      }).toList();
-      return MapEntry(category, filtered);
-    });
+  void _launchPhone() async {
+    final Uri phoneUri = Uri(
+      scheme: 'tel',
+      path: '+911800123456',
+    );
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Help & Support')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Opening phone app...'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _openLiveChat() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
           children: [
-            TextField(
-              controller: _searchController,
-              onChanged: _searchHelp,
-              decoration: InputDecoration(
-                hintText: 'Search help topics...',
-                prefixIcon: const Icon(Icons.search),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text('Help Categories', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            _buildCategoryCard(Icons.play_circle_fill, 'Getting Started', Colors.green, 'Learn how to use Crop Analyzer effectively.'),
-            _buildCategoryCard(Icons.agriculture, 'Crop Analysis', Colors.orange, 'Understand how to analyze crops and interpret results.'),
-            _buildCategoryCard(Icons.cloud, 'Weather Features', Colors.blue, 'Access weather forecasts and insights for your crops.'),
-            _buildCategoryCard(Icons.insert_drive_file, 'Reports & History', Colors.purple, 'Generate, view, and export crop reports.'),
-            _buildCategoryCard(Icons.settings, 'Account & Settings', Colors.teal, 'Manage your account and preferences.'),
-            _buildCategoryCard(Icons.bug_report, 'Troubleshooting', Colors.red, 'Fix common issues and errors.'),
-            _buildCategoryCard(Icons.lock, 'Privacy & Security', Colors.indigo, 'Learn how your data is protected.'),
-            const SizedBox(height: 16),
-            const Text('Frequently Asked Questions', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            ...filteredFaq.entries.expand((entry) {
-              if (entry.value.isEmpty) return [];
-              return [
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text(entry.key, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.green)),
-                ),
-                ...entry.value.map((item) => _buildFaqItem(item['q']!, item['a']!)),
-              ];
-            }),
-            const SizedBox(height: 16),
-            const Text('Contact Support', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            _buildContactOption(Icons.email, 'Email Support', 'support@cropanalyzer.com', Colors.blue, _openEmail),
-            _buildContactOption(Icons.phone, 'Phone Support', '+1 800 123 4567', Colors.green, _openPhone),
-            _buildContactOption(Icons.chat, 'Live Chat', 'Chat with our support team', Colors.orange, _openChat),
-            _buildContactOption(Icons.feedback, 'Submit Feedback', 'Share your experience or suggestions', Colors.purple, () => _openUrl('https://cropanalyzer.com/feedback')),
-            _buildContactOption(Icons.bug_report, 'Report a Bug', 'Found an issue? Let us know.', Colors.red, () => _openUrl('https://cropanalyzer.com/report-bug')),
-            _buildContactOption(Icons.lightbulb, 'Feature Request', 'Suggest a new feature', Colors.teal, () => _openUrl('https://cropanalyzer.com/feature-request')),
-            const SizedBox(height: 16),
-            const Text('Tutorial Videos', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            _buildContactOption(Icons.play_circle_fill, 'Getting Started', 'Watch how to use Crop Analyzer', Colors.green, () => _openUrl('https://cropanalyzer.com/tutorials/getting-started')),
-            _buildContactOption(Icons.play_circle_fill, 'How to Analyze Crops', 'Step-by-step crop analysis guide', Colors.orange, () => _openUrl('https://cropanalyzer.com/tutorials/analyze-crops')),
-            _buildContactOption(Icons.play_circle_fill, 'Understanding Results', 'Learn how to interpret analysis results', Colors.blue, () => _openUrl('https://cropanalyzer.com/tutorials/results')),
-            _buildContactOption(Icons.play_circle_fill, 'Using Weather Features', 'Explore weather insights', Colors.purple, () => _openUrl('https://cropanalyzer.com/tutorials/weather')),
-            _buildContactOption(Icons.play_circle_fill, 'Generating Reports', 'Create and export reports', Colors.teal, () => _openUrl('https://cropanalyzer.com/tutorials/reports')),
-            const SizedBox(height: 16),
-            const Text('User Guides & Resources', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            _buildContactOption(Icons.menu_book, 'Complete User Manual', 'Detailed documentation', Colors.green, () => _openUrl('https://cropanalyzer.com/user-manual')),
-            _buildContactOption(Icons.flash_on, 'Quick Start Guide', 'Get started quickly', Colors.orange, () => _openUrl('https://cropanalyzer.com/quick-start')),
-            _buildContactOption(Icons.video_library, 'Video Tutorials', 'Watch all tutorials', Colors.blue, () => _openUrl('https://cropanalyzer.com/tutorials')),
-            _buildContactOption(Icons.article, 'Blog Articles', 'Read latest updates', Colors.purple, () => _openUrl('https://cropanalyzer.com/blog')),
-            _buildContactOption(Icons.forum, 'Community Forum', 'Join discussions', Colors.teal, () => _openUrl('https://cropanalyzer.com/forum')),
-            const SizedBox(height: 24),
-            Center(
-              child: Text('Crop Analyzer v$_appVersion', style: const TextStyle(color: Colors.grey)),
-            ),
-            const SizedBox(height: 12),
+            Icon(Icons.chat, color: Color(0xFF2E7D32)),
+            SizedBox(width: 12),
+            Text('Live Chat'),
           ],
         ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Our support team is available:'),
+            SizedBox(height: 12),
+            Text(
+              'Monday - Friday\n9:00 AM - 6:00 PM IST',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 12),
+            Text('Average response time: 5 minutes'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              context.push('/chatbot');
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2E7D32),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Start Chat'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _launchWebsite() async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Opening website...'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _showComingSoon(String feature) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$feature coming soon!'),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }

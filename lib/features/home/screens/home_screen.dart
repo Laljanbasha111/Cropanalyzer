@@ -1,448 +1,571 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
-import '../../../core/providers/auth_provider.dart';
-import '../../../core/providers/weather_provider.dart';
-import '../../../core/providers/history_provider.dart';
-import '../../analysis/screens/analysis_screen.dart';
-import '../../reports/screens/reports_screen.dart';
-import '../../weather/screens/weather_screen.dart';
-import '../../profile/screens/account_screen.dart';
-import '../../profile/screens/settings_screen.dart';
-import '../../help/screens/help_screen.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:go_router/go_router.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({Key? key}) : super(key: key);
+  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _selectedIndex = 0;
-  bool _isLoading = false;
+  final _auth = FirebaseAuth.instance;
+  final _firestore = FirebaseFirestore.instance;
+  String _userName = 'Farmer';
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadDashboardData();
+    _loadUserData();
   }
 
-  Future<void> _loadDashboardData() async {
-    setState(() => _isLoading = true);
-    await Provider.of<WeatherProvider>(context, listen: false).fetchCurrentWeather();
-    await Provider.of<HistoryProvider>(context, listen: false).loadReports();
-    setState(() => _isLoading = false);
-  }
-
-  Future<void> _refreshData() async {
-    await _loadDashboardData();
-  }
-
-  Future<void> _takePicture() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.camera, imageQuality: 80);
-    if (picked != null && mounted) {
-      _navigateToAnalysis(File(picked.path));
+  Future<void> _loadUserData() async {
+    try {
+      final user = _auth.currentUser;
+      if (user != null) {
+        final doc = await _firestore.collection('users').doc(user.uid).get();
+        if (doc.exists && mounted) {
+          setState(() {
+            _userName = doc.data()?['name'] ?? 'Farmer';
+            _loading = false;
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
-  Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
-    if (picked != null && mounted) {
-      _navigateToAnalysis(File(picked.path));
-    }
-  }
-
-  void _navigateToAnalysis(File image) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => AnalysisScreen(imageFile: image)),
+  Future<void> _logout() async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Text('Logout', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
     );
-  }
 
-  void _navigateToWeather() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const WeatherScreen()));
-  }
-
-  void _navigateToReports() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const ReportsScreen()));
-  }
-
-  void _navigateToProfile() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountScreen()));
-  }
-
-  void _onBottomNavTap(int index) {
-    setState(() => _selectedIndex = index);
-    switch (index) {
-      case 0:
-        break;
-      case 1:
-        _takePicture();
-        break;
-      case 2:
-        _navigateToWeather();
-        break;
-      case 3:
-        _navigateToProfile();
-        break;
+    if (shouldLogout == true) {
+      await _auth.signOut();
+      if (mounted) {
+        context.go('/login');
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final authProvider = Provider.of<AuthProvider>(context);
-    final weatherProvider = Provider.of<WeatherProvider>(context);
-    final historyProvider = Provider.of<HistoryProvider>(context);
-    final user = authProvider.user;
-    final weather = weatherProvider.currentWeather;
-    final reports = historyProvider.reports.take(5).toList();
-
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Image.asset('assets/images/app_logo.png', height: 32),
-            const SizedBox(width: 8),
-            const Text('Crop Analyzer'),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.account_circle),
-            onPressed: _navigateToProfile,
-          ),
-        ],
-      ),
-      drawer: _buildDrawer(user),
-      body: RefreshIndicator(
-        onRefresh: _refreshData,
-        child: _isLoading
+      backgroundColor: const Color(0xFFF5F5F5),
+      body: SafeArea(
+        child: _loading
             ? const Center(child: CircularProgressIndicator())
             : SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildWelcomeBanner(user?.name ?? 'Farmer'),
-              _buildQuickActions(),
-              _buildWeatherWidget(weatherProvider),
-              _buildStatisticsSection(historyProvider),
-              _buildRecentAnalysesSection(reports),
-              const SizedBox(height: 80),
+              _buildHeader(),
+              const SizedBox(height: 20),
+              _buildQuickStats(),
+              const SizedBox(height: 20),
+              _buildAnalyzeCard(),
+              const SizedBox(height: 16),
+              _buildDroneCard(),
+              const SizedBox(height: 24),
+              _buildFeaturesSection(),
+              const SizedBox(height: 20),
             ],
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _takePicture,
-        backgroundColor: Colors.green,
-        child: const Icon(Icons.camera_alt),
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        onTap: _onBottomNavTap,
-        selectedItemColor: Colors.green,
-        unselectedItemColor: Colors.grey,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.camera_alt), label: 'Analyze'),
-          BottomNavigationBarItem(icon: Icon(Icons.cloud), label: 'Weather'),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
-        ],
-      ),
     );
   }
 
-  Widget _buildDrawer(user) {
-    return Drawer(
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          UserAccountsDrawerHeader(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFF81C784), Color(0xFF388E3C)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            accountName: Text(user?.name ?? 'Farmer'),
-            accountEmail: Text(user?.email ?? 'user@example.com'),
-            currentAccountPicture: const CircleAvatar(
-              backgroundImage: AssetImage('assets/images/default_avatar.png'),
-            ),
-          ),
-          _buildDrawerItem(Icons.home, 'Home', () => Navigator.pop(context)),
-          _buildDrawerItem(Icons.camera_alt, 'Analyze Crop', _takePicture),
-          _buildDrawerItem(Icons.cloud, 'Weather', _navigateToWeather),
-          _buildDrawerItem(Icons.insert_drive_file, 'Reports', _navigateToReports),
-          _buildDrawerItem(Icons.history, 'History', _navigateToReports),
-          _buildDrawerItem(Icons.settings, 'Settings', () {
-            Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
-          }),
-          _buildDrawerItem(Icons.help_outline, 'Help & Support', () {
-            Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen()));
-          }),
-          const Divider(),
-          _buildDrawerItem(Icons.logout, 'Logout', () {
-            Provider.of<AuthProvider>(context, listen: false).logout();
-          }),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDrawerItem(IconData icon, String title, VoidCallback onTap) {
-    return ListTile(
-      leading: Icon(icon, color: Colors.green),
-      title: Text(title),
-      onTap: onTap,
-    );
-  }
-
-  Widget _buildWelcomeBanner(String name) {
+  Widget _buildHeader() {
     return Container(
-      width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF81C784), Color(0xFF388E3C)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF2E7D32),
+            Color(0xFF66BB6A),
+          ],
         ),
         borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(24),
-          bottomRight: Radius.circular(24),
+          bottomLeft: Radius.circular(30),
+          bottomRight: Radius.circular(30),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Welcome, $name!',
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white)),
-          const SizedBox(height: 4),
-          const Text('Monitor your crops and stay updated.',
-              style: TextStyle(color: Colors.white70)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickActions() {
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        children: [
-          _buildActionCard(Icons.camera_alt, 'Analyze Crop', Colors.green, _takePicture),
-          _buildActionCard(Icons.photo_library, 'Upload Image', Colors.orange, _pickImage),
-          _buildActionCard(Icons.cloud, 'Weather Forecast', Colors.blue, _navigateToWeather),
-          _buildActionCard(Icons.insert_drive_file, 'Reports', Colors.purple, _navigateToReports),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionCard(IconData icon, String title, Color color, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withOpacity(0.3)),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 40),
-            const SizedBox(height: 8),
-            Text(title,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontWeight: FontWeight.bold, color: color)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWeatherWidget(WeatherProvider weatherProvider) {
-    final weather = weatherProvider.currentWeather;
-    if (weather == null) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: InkWell(
-          onTap: _navigateToWeather,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.blue.shade50,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Center(
-              child: Text('Tap to view weather forecast',
-                  style: TextStyle(color: Colors.blue)),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: InkWell(
-        onTap: _navigateToWeather,
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF64B5F6), Color(0xFF1976D2)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.cloud, color: Colors.white, size: 48),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('${weather.temperature}°C',
-                        style: const TextStyle(
-                            fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white)),
-                    Text(weather.condition,
-                        style: const TextStyle(color: Colors.white70)),
-                    Text(weather.location,
-                        style: const TextStyle(color: Colors.white70)),
-                  ],
-                ),
-              ),
-              const Icon(Icons.arrow_forward_ios, color: Colors.white),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatisticsSection(HistoryProvider historyProvider) {
-    final total = historyProvider.reports.length;
-    final healthy = total == 0
-        ? 0
-        : (historyProvider.reports.where((r) => r.healthScore >= 80).length / total * 100).toInt();
-    final diseases = historyProvider.reports
-        .expand((r) => r.detections ?? [])
-        .length;
-    final reports = total;
-
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Statistics',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(child: _buildStatCard('Total Analyses', total, Colors.green)),
-              Expanded(child: _buildStatCard('Healthy Crops', '$healthy%', Colors.blue)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(child: _buildStatCard('Diseases Detected', diseases, Colors.red)),
-              Expanded(child: _buildStatCard('Reports Generated', reports, Colors.purple)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatCard(String title, dynamic value, Color color) {
-    return Card(
-      elevation: 3,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Text('$value',
-                style: TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.bold, color: color)),
-            const SizedBox(height: 4),
-            Text(title, style: const TextStyle(color: Colors.grey)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRecentAnalysesSection(List reports) {
-    return Padding(
-      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Recent Analyses',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              TextButton(
-                onPressed: _navigateToReports,
-                child: const Text('View All'),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Welcome Back! 👋',
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Colors.white.withValues(alpha: 0.9),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _userName,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              Row(
+                children: [
+                  IconButton(
+                    onPressed: () {
+                      // Notifications
+                    },
+                    icon: const Icon(Icons.notifications_outlined, color: Colors.white, size: 28),
+                  ),
+                  IconButton(
+                    onPressed: _logout,
+                    icon: const Icon(Icons.logout, color: Colors.white, size: 26),
+                  ),
+                ],
               ),
             ],
           ),
-          if (reports.isEmpty)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('No recent analyses found.'),
-              ),
-            )
-          else
-            Column(
-              children: reports.map((r) {
-                final date = DateFormat('MMM d, yyyy').format(r.date ?? DateTime.now());
-                final color = r.healthScore >= 80
-                    ? Colors.green
-                    : r.healthScore >= 50
-                    ? Colors.orange
-                    : Colors.red;
-                return Card(
-                  margin: const EdgeInsets.symmetric(vertical: 6),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: color.withOpacity(0.2),
-                      child: Icon(Icons.agriculture, color: color),
-                    ),
-                    title: Text(r.cropType),
-                    subtitle: Text(date),
-                    trailing: Text('${r.healthScore.toInt()}%',
-                        style: TextStyle(color: color, fontWeight: FontWeight.bold)),
-                    onTap: _navigateToReports,
-                  ),
-                );
-              }).toList(),
-            ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildQuickStats() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          Expanded(
+            child: _buildStatCard(
+              icon: Icons.analytics_outlined,
+              title: 'Analyses',
+              value: '24',
+              color: const Color(0xFF2E7D32),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _buildStatCard(
+              icon: Icons.verified_outlined,
+              title: 'Healthy',
+              value: '18',
+              color: const Color(0xFF4CAF50),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _buildStatCard(
+              icon: Icons.error_outline,
+              title: 'Issues',
+              value: '6',
+              color: const Color(0xFFFFA726),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatCard({
+    required IconData icon,
+    required String title,
+    required String value,
+    required Color color,
+  }) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 100),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 26),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.grey[600],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAnalyzeCard() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            context.push('/quadrat');
+          },
+          borderRadius: BorderRadius.circular(20),
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFF2E7D32),
+                  Color(0xFF66BB6A),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
+                  blurRadius: 15,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.camera_alt,
+                      color: Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Analyze Your Crop',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Take a photo to get instant health analysis',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.white.withValues(alpha: 0.95),
+                            height: 1.2,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.arrow_forward_ios,
+                    color: Colors.white,
+                    size: 16,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDroneCard() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            context.push('/drone');
+          },
+          borderRadius: BorderRadius.circular(20),
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFF1976D2),
+                  Color(0xFF42A5F5),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF1976D2).withValues(alpha: 0.3),
+                  blurRadius: 15,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.flight,
+                      color: Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Row(
+                          children: [
+                            Text(
+                              'Drone Control ',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                            Text(
+                              '🚁',
+                              style: TextStyle(fontSize: 15),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Control your drone for aerial crop monitoring',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.white.withValues(alpha: 0.95),
+                            height: 1.2,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.arrow_forward_ios,
+                    color: Colors.white,
+                    size: 16,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFeaturesSection() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Features',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: Colors.black87,
+            ),
+          ),
+          const SizedBox(height: 16),
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 2,
+            mainAxisSpacing: 16,
+            crossAxisSpacing: 16,
+            childAspectRatio: 1.15,
+            children: [
+              _buildFeatureCard(
+                icon: Icons.history,
+                title: 'History',
+                color: const Color(0xFF42A5F5),
+                onTap: () {
+                  context.push('/history');
+                },
+              ),
+              _buildFeatureCard(
+                icon: Icons.assessment,
+                title: 'Reports',
+                color: const Color(0xFFAB47BC),
+                onTap: () {
+                  context.push('/reports');
+                },
+              ),
+              _buildFeatureCard(
+                icon: Icons.compare_arrows,
+                title: 'Compare',
+                color: const Color(0xFFFF7043),
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Compare feature coming soon!')),
+                  );
+                },
+              ),
+              _buildFeatureCard(
+                icon: Icons.chat,
+                title: 'AI Chat',
+                color: const Color(0xFF26A69A),
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('AI Chat feature coming soon!')),
+                  );
+                },
+              ),
+              _buildFeatureCard(
+                icon: Icons.wb_sunny,
+                title: 'Weather',
+                color: const Color(0xFFFFCA28),
+                onTap: () {
+                  context.push('/weather');
+                },
+              ),
+              _buildFeatureCard(
+                icon: Icons.help_outline,
+                title: 'Help',
+                color: const Color(0xFF5C6BC0),
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Help feature coming soon!')),
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFeatureCard({
+    required IconData icon,
+    required String title,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: color, size: 30),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: Colors.black87,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

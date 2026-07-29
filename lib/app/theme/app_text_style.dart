@@ -1,305 +1,148 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
-/// Centralized text style definitions for the Crop Analyzer app.
-/// Provides consistent typography hierarchy, color usage, and theme-aware text styles.
 class AppTextStyle {
-  //=============================
-  // Font Family
-  //=============================
-  static const String _fontFamily = 'Roboto';
+  // Private constructor to prevent instantiation
+  AppTextStyle._();
 
-  //=============================
-  // Font Weights
-  //=============================
-  static const FontWeight light = FontWeight.w300;
-  static const FontWeight regular = FontWeight.w400;
-  static const FontWeight medium = FontWeight.w500;
-  static const FontWeight semiBold = FontWeight.w600;
-  static const FontWeight bold = FontWeight.w700;
-
-  //=============================
-  // Headings
-  //=============================
-  static const TextStyle h1 = TextStyle(
-    fontFamily: _fontFamily,
+  // Heading Styles
+  static TextStyle get headingLarge => GoogleFonts.poppins(
     fontSize: 32,
-    fontWeight: bold,
+    fontWeight: FontWeight.bold,
     color: AppColors.textPrimary,
-    letterSpacing: 0.5,
-    height: 1.3,
+    height: 1.2,
   );
 
-  static const TextStyle h2 = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 28,
-    fontWeight: bold,
-    color: AppColors.textPrimary,
-    letterSpacing: 0.25,
-    height: 1.3,
-  );
-
-  static const TextStyle h3 = TextStyle(
-    fontFamily: _fontFamily,
+  static TextStyle get headingMedium => GoogleFonts.poppins(
     fontSize: 24,
-    fontWeight: semiBold,
+    fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
-    letterSpacing: 0.15,
     height: 1.3,
   );
 
-  static const TextStyle h4 = TextStyle(
-    fontFamily: _fontFamily,
+  static TextStyle get headingSmall => GoogleFonts.poppins(
     fontSize: 20,
-    fontWeight: semiBold,
+    fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
-    letterSpacing: 0.1,
-    height: 1.3,
-  );
-
-  static const TextStyle h5 = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 18,
-    fontWeight: medium,
-    color: AppColors.textPrimary,
-    letterSpacing: 0.1,
-    height: 1.3,
-  );
-
-  static const TextStyle h6 = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 16,
-    fontWeight: medium,
-    color: AppColors.textPrimary,
-    letterSpacing: 0.1,
-    height: 1.3,
-  );
-
-  //=============================
-  // Body Text
-  //=============================
-  static const TextStyle body1 = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 16,
-    fontWeight: regular,
-    color: AppColors.textPrimary,
-    height: 1.5,
-  );
-
-  static const TextStyle body2 = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 14,
-    fontWeight: regular,
-    color: AppColors.textSecondary,
-    height: 1.5,
-  );
-
-  static const TextStyle bodySmall = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 12,
-    fontWeight: regular,
-    color: AppColors.textSecondary,
     height: 1.4,
   );
 
-  //=============================
-  // Captions & Labels
-  //=============================
-  static const TextStyle caption = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 12,
-    fontWeight: regular,
-    color: AppColors.textSecondary,
-    letterSpacing: 0.2,
-  );
-
-  static const TextStyle label = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 14,
-    fontWeight: medium,
+  static TextStyle get headingExtraSmall => GoogleFonts.poppins(
+    fontSize: 18,
+    fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
-    letterSpacing: 0.1,
+    height: 1.4,
   );
 
-  //=============================
-  // Buttons
-  //=============================
-  static const TextStyle button = TextStyle(
-    fontFamily: _fontFamily,
+  // Body Styles
+  static TextStyle get bodyLarge => GoogleFonts.inter(
     fontSize: 16,
-    fontWeight: semiBold,
+    fontWeight: FontWeight.normal,
+    color: AppColors.textPrimary,
+    height: 1.5,
+  );
+
+  static TextStyle get bodyMedium => GoogleFonts.inter(
+    fontSize: 14,
+    fontWeight: FontWeight.normal,
+    color: AppColors.textSecondary,
+    height: 1.5,
+  );
+
+  static TextStyle get bodySmall => GoogleFonts.inter(
+    fontSize: 12,
+    fontWeight: FontWeight.normal,
+    color: AppColors.textSecondary,
+    height: 1.5,
+  );
+
+  static TextStyle get bodyExtraSmall => GoogleFonts.inter(
+    fontSize: 10,
+    fontWeight: FontWeight.normal,
+    color: AppColors.textLight,
+    height: 1.5,
+  );
+
+  // Button Styles
+  static TextStyle get buttonLarge => GoogleFonts.poppins(
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
     color: Colors.white,
     letterSpacing: 0.5,
   );
 
-  //=============================
-  // Input Fields
-  //=============================
-  static const TextStyle input = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 16,
-    fontWeight: regular,
-    color: AppColors.textPrimary,
-  );
-
-  static const TextStyle hint = TextStyle(
-    fontFamily: _fontFamily,
+  static TextStyle get buttonMedium => GoogleFonts.poppins(
     fontSize: 14,
-    fontWeight: regular,
-    color: AppColors.textSecondary,
-  );
-
-  //=============================
-  // Specialized Text Styles
-  //=============================
-  static const TextStyle appBarTitle = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 20,
-    fontWeight: bold,
+    fontWeight: FontWeight.w600,
     color: Colors.white,
-    letterSpacing: 0.2,
+    letterSpacing: 0.5,
   );
 
-  static const TextStyle cardTitle = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 18,
-    fontWeight: semiBold,
-    color: AppColors.textPrimary,
+  static TextStyle get buttonSmall => GoogleFonts.poppins(
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
+    color: Colors.white,
+    letterSpacing: 0.5,
   );
 
-  static const TextStyle sectionHeader = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 20,
-    fontWeight: bold,
-    color: AppColors.primary,
+  // Special Styles
+  static TextStyle get caption => GoogleFonts.inter(
+    fontSize: 12,
+    fontWeight: FontWeight.normal,
+    color: AppColors.textLight,
+    height: 1.4,
   );
 
-  static const TextStyle subtitle = TextStyle(
-    fontFamily: _fontFamily,
-    fontSize: 16,
-    fontWeight: medium,
+  static TextStyle get overline => GoogleFonts.inter(
+    fontSize: 10,
+    fontWeight: FontWeight.w500,
     color: AppColors.textSecondary,
+    letterSpacing: 1.5,
+    height: 1.6,
   );
 
-  static const TextStyle placeholder = TextStyle(
-    fontFamily: _fontFamily,
+  static TextStyle get label => GoogleFonts.poppins(
     fontSize: 14,
-    fontWeight: regular,
-    color: AppColors.textDisabled,
+    fontWeight: FontWeight.w500,
+    color: AppColors.textPrimary,
+    letterSpacing: 0.1,
   );
 
-  static const TextStyle errorMessage = TextStyle(
-    fontFamily: _fontFamily,
+  // Link Style
+  static TextStyle get link => GoogleFonts.inter(
     fontSize: 14,
-    fontWeight: medium,
-    color: AppColors.error,
+    fontWeight: FontWeight.w500,
+    color: AppColors.primaryGreen,
+    decoration: TextDecoration.underline,
   );
 
-  static const TextStyle successMessage = TextStyle(
-    fontFamily: _fontFamily,
+  // Error Style
+  static TextStyle get error => GoogleFonts.inter(
+    fontSize: 12,
+    fontWeight: FontWeight.normal,
+    color: AppColors.errorRed,
+    height: 1.4,
+  );
+
+  // Success Style
+  static TextStyle get success => GoogleFonts.inter(
     fontSize: 14,
-    fontWeight: medium,
-    color: AppColors.success,
+    fontWeight: FontWeight.w500,
+    color: AppColors.successGreen,
   );
 
-  static const TextStyle warningMessage = TextStyle(
-    fontFamily: _fontFamily,
+  // Warning Style
+  static TextStyle get warning => GoogleFonts.inter(
     fontSize: 14,
-    fontWeight: medium,
-    color: AppColors.warning,
+    fontWeight: FontWeight.w500,
+    color: AppColors.warningYellow,
   );
 
-  //=============================
-  // Theme-Aware Text Styles
-  //=============================
-
-  /// Helper method to get text color based on theme
-  static Color _getTextColor(bool isDark) {
-    return isDark ? Colors.white : AppColors.textPrimary;
-  }
-
-  static TextStyle getHeading(int level, {bool isDark = false}) {
-    final color = _getTextColor(isDark);
-    switch (level) {
-      case 1:
-        return h1.copyWith(color: color);
-      case 2:
-        return h2.copyWith(color: color);
-      case 3:
-        return h3.copyWith(color: color);
-      case 4:
-        return h4.copyWith(color: color);
-      case 5:
-        return h5.copyWith(color: color);
-      case 6:
-        return h6.copyWith(color: color);
-      default:
-        return h6.copyWith(color: color);
-    }
-  }
-
-  static TextStyle getBodyText(bool isLarge, {bool isDark = false}) {
-    final color = _getTextColor(isDark);
-    return isLarge
-        ? body1.copyWith(color: color)
-        : body2.copyWith(color: isDark ? Colors.grey.shade400 : AppColors.textSecondary);
-  }
-
-  static TextStyle getColoredText(Color color, {double fontSize = 14}) {
-    return TextStyle(
-      fontFamily: _fontFamily,
-      fontSize: fontSize,
-      fontWeight: regular,
-      color: color,
-    );
-  }
-
-  static TextStyle getBoldText({Color? color, double fontSize = 16}) {
-    return TextStyle(
-      fontFamily: _fontFamily,
-      fontSize: fontSize,
-      fontWeight: bold,
-      color: color ?? AppColors.textPrimary,
-    );
-  }
-
-  //=============================
-  // Utility Styles
-  //=============================
-  static TextStyle disabledText({bool isDark = false}) {
-    return TextStyle(
-      fontFamily: _fontFamily,
-      fontSize: 14,
-      fontWeight: regular,
-      color: isDark ? Colors.grey.shade600 : AppColors.textDisabled,
-    );
-  }
-
-  static TextStyle linkText({Color color = AppColors.primary}) {
-    return TextStyle(
-      fontFamily: _fontFamily,
-      fontSize: 14,
-      fontWeight: medium,
-      color: color,
-      decoration: TextDecoration.underline,
-    );
-  }
-
-  static TextStyle smallHint({bool isDark = false}) {
-    return TextStyle(
-      fontFamily: _fontFamily,
-      fontSize: 12,
-      fontWeight: regular,
-      color: isDark ? Colors.grey.shade400 : AppColors.textSecondary,
-    );
-  }
-
-  static TextStyle timestamp({bool isDark = false}) {
-    return TextStyle(
-      fontFamily: _fontFamily,
-      fontSize: 12,
-      fontWeight: regular,
-      color: isDark ? Colors.grey.shade500 : AppColors.textSecondary,
-    );
-  }
+  // Info Style
+  static TextStyle get info => GoogleFonts.inter(
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    color: AppColors.infoBlue,
+  );
 }

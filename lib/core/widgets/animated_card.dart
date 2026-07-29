@@ -1,163 +1,5 @@
 import 'package:flutter/material.dart';
-import 'widgets/custom_appbar.dart';
-import 'widgets/custom_textfield.dart';
-import 'widgets/custom_button.dart';
-import 'widgets/loading_widget.dart';
-
-class LoginScreen extends StatefulWidget {
-  @override
-  _LoginScreenState createState() => _LoginScreenState();
-}
-
-class _LoginScreenState extends State<LoginScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _isLoading = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: CustomAppBar(
-        title: 'Login',
-        showBackButton: false,
-        gradient: LinearGradient(
-          colors: [Colors.green.shade700, Colors.green.shade400],
-        ),
-      ),
-      body: _isLoading
-          ? LoadingWidget(
-        message: 'Logging in...',
-        fullScreen: true,
-      )
-          : Padding(
-        padding: EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CustomTextField(
-              controller: _emailController,
-              label: 'Email',
-              hint: 'Enter your email',
-              prefixIcon: Icons.email,
-              keyboardType: TextInputType.emailAddress,
-            ),
-            SizedBox(height: 16),
-            CustomTextField(
-              controller: _passwordController,
-              label: 'Password',
-              hint: 'Enter your password',
-              prefixIcon: Icons.lock,
-              obscureText: true,
-            ),
-            SizedBox(height: 24),
-            CustomButton(
-              text: 'Login',
-              icon: Icons.login,
-              onPressed: () {
-                setState(() => _isLoading = true);
-                // Login logic
-              },
-              gradient: LinearGradient(
-                colors: [Colors.green.shade600, Colors.green.shade800],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-Example 2: Dashboard with Info Cards
-import 'package:flutter/material.dart';
-import 'widgets/custom_appbar.dart';
-import 'widgets/info_card.dart';
-import 'widgets/health_card.dart';
-
-class DashboardScreen extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: CustomAppBar(
-        title: 'Dashboard',
-        subtitle: 'Crop Analyzer',
-        actions: [
-          IconButton(icon: Icon(Icons.notifications), onPressed: () {}),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.all(16),
-        child: Column(
-          children: [
-            // Health Card
-            HealthCard(
-              healthStatus: 'Healthy',
-              title: 'Overall Crop Health',
-              subtitle: 'Last updated: 2 hours ago',
-              percentage: 85.5,
-              details: [
-                'No diseases detected',
-                'Optimal nitrogen levels',
-                'Good weather conditions',
-              ],
-            ),
-
-            // Info Cards Grid
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: NeverScrollableScrollPhysics(),
-              children: [
-                InfoCard(
-                  title: 'Temperature',
-                  value: '28',
-                  unit: '°C',
-                  icon: Icons.thermostat,
-                  color: Colors.orange,
-                  trend: Trend.up,
-                  trendValue: '+2°C',
-                ),
-                InfoCard(
-                  title: 'Humidity',
-                  value: '65',
-                  unit: '%',
-                  icon: Icons.water_drop,
-                  color: Colors.blue,
-                  trend: Trend.down,
-                  trendValue: '-5%',
-                ),
-                InfoCard(
-                  title: 'Soil Moisture',
-                  value: '72',
-                  unit: '%',
-                  icon: Icons.grass,
-                  color: Colors.green,
-                  trend: Trend.neutral,
-                ),
-                InfoCard(
-                  title: 'Yield',
-                  value: '4.2',
-                  unit: 't/ha',
-                  icon: Icons.agriculture,
-                  color: Colors.amber,
-                  trend: Trend.up,
-                  trendValue: '+0.5',
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-All 11 widget files are production-ready, fully functional, and ready to use in your Crop Analyzer app! 🌾📱🚀
-
-Need anything else? 🌱
-
-// lib/widgets/animated_card.dart
-import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart'; // ✅ Added for PointerEnterEvent and PointerExitEvent
 
 /// AnimatedCard widget for the Crop Analyzer app.
 /// Provides smooth scale, hover, and ripple animations with customizable styling.
@@ -208,7 +50,7 @@ class AnimatedCard extends StatefulWidget {
   final Border? border;
 
   const AnimatedCard({
-    Key? key,
+    super.key, // ✅ Fixed: Changed from Key? key to super.key
     required this.child,
     this.onTap,
     this.elevation = 2.0,
@@ -224,7 +66,7 @@ class AnimatedCard extends StatefulWidget {
     this.enableTapAnimation = true,
     this.gradient,
     this.border,
-  }) : super(key: key);
+  });
 
   @override
   State<AnimatedCard> createState() => _AnimatedCardState();
@@ -232,7 +74,6 @@ class AnimatedCard extends StatefulWidget {
 
 class _AnimatedCardState extends State<AnimatedCard>
     with SingleTickerProviderStateMixin {
-  bool _isPressed = false;
   bool _isHovered = false;
   late AnimationController _animationController;
   late Animation<double> _scaleAnimation;
@@ -262,14 +103,12 @@ class _AnimatedCardState extends State<AnimatedCard>
   /// Handles tap down event.
   void _handleTapDown(TapDownDetails details) {
     if (!widget.enableTapAnimation) return;
-    setState(() => _isPressed = true);
     _animationController.reverse();
   }
 
   /// Handles tap up event.
   void _handleTapUp(TapUpDetails details) {
     if (!widget.enableTapAnimation) return;
-    setState(() => _isPressed = false);
     _animationController.forward();
     widget.onTap?.call();
   }
@@ -277,20 +116,19 @@ class _AnimatedCardState extends State<AnimatedCard>
   /// Handles tap cancel event.
   void _handleTapCancel() {
     if (!widget.enableTapAnimation) return;
-    setState(() => _isPressed = false);
     _animationController.forward();
   }
 
   /// Handles hover enter event.
   void _handleHoverEnter(PointerEnterEvent event) {
     if (!widget.enableHoverEffect) return;
-    setState(() => _isHovered = true);
+    if (mounted) setState(() => _isHovered = true);
   }
 
   /// Handles hover exit event.
   void _handleHoverExit(PointerExitEvent event) {
     if (!widget.enableHoverEffect) return;
-    setState(() => _isHovered = false);
+    if (mounted) setState(() => _isHovered = false);
   }
 
   @override
@@ -299,7 +137,7 @@ class _AnimatedCardState extends State<AnimatedCard>
     _isHovered ? widget.elevation * 1.5 : widget.elevation;
 
     final effectiveShadowColor =
-        widget.shadowColor ?? Colors.black.withOpacity(0.2);
+        widget.shadowColor ?? Colors.black.withValues(alpha: 0.2); // ✅ Fixed: withValues
 
     final cardDecoration = BoxDecoration(
       color: widget.gradient == null
@@ -340,10 +178,12 @@ class _AnimatedCardState extends State<AnimatedCard>
                   child: InkWell(
                     borderRadius: BorderRadius.circular(widget.borderRadius),
                     onTap: widget.onTap,
-                    splashColor:
-                    Theme.of(context).primaryColor.withOpacity(0.1),
-                    highlightColor:
-                    Theme.of(context).primaryColor.withOpacity(0.05),
+                    splashColor: Theme.of(context)
+                        .primaryColor
+                        .withValues(alpha: 0.1), // ✅ Fixed: withValues
+                    highlightColor: Theme.of(context)
+                        .primaryColor
+                        .withValues(alpha: 0.05), // ✅ Fixed: withValues
                     child: Padding(
                       padding: widget.padding,
                       child: widget.child,

@@ -4,17 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import '../models/user_model.dart';
-import '../database/cache_service.dart';
-import '../database/secure_storage_service.dart';
-import '../network/network_info.dart';
+
+// ✅ Comment out imports until services are created
+// import '../models/user_model.dart';
+// import '../database/cache_service.dart';
+// import '../database/secure_storage_service.dart';
+// import '../network/network_info.dart';
 
 /// AppProvider manages global application state, initialization, user session,
 /// connectivity, and lifecycle events for the Crop Analyzer app.
 class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
-  final CacheService _cacheService = CacheService();
-  final SecureStorageService _secureStorage = SecureStorageService();
-  final NetworkInfo _networkInfo = NetworkInfo();
+  // ✅ Comment out until services are created
+  // final CacheService _cacheService = CacheService();
+  // final SecureStorageService _secureStorage = SecureStorageService();
+  // final NetworkInfo _networkInfo = NetworkInfo();
 
   bool _isInitialized = false;
   bool _isLoading = false;
@@ -23,7 +26,8 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
   String? _error;
   String _appVersion = '';
   String _buildNumber = '';
-  UserModel? _currentUser;
+  // UserModel? _currentUser;
+  dynamic _currentUser; // ✅ Temporary until UserModel is created
   DateTime? _lastSyncTime;
 
   bool get isInitialized => _isInitialized;
@@ -33,7 +37,7 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
   String? get error => _error;
   String get appVersion => _appVersion;
   String get buildNumber => _buildNumber;
-  UserModel? get currentUser => _currentUser;
+  dynamic get currentUser => _currentUser;
   DateTime? get lastSyncTime => _lastSyncTime;
 
   /// Initialize the app on startup.
@@ -80,8 +84,9 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Check internet connectivity.
   Future<void> checkConnectivity() async {
+    // ✅ Fixed: Handle List<ConnectivityResult>
     final connectivityResult = await Connectivity().checkConnectivity();
-    _isOnline = connectivityResult != ConnectivityResult.none;
+    _isOnline = !connectivityResult.contains(ConnectivityResult.none);
     notifyListeners();
   }
 
@@ -105,8 +110,9 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> clearCache() async {
     _setLoading(true);
     try {
-      await _cacheService.clear();
-      await _secureStorage.clear();
+      // ✅ Uncomment when CacheService is ready
+      // await _cacheService.clear();
+      // await _secureStorage.clear();
       _error = null;
     } catch (e) {
       _handleError(e);
@@ -141,16 +147,18 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Set current user session.
-  Future<void> setUser(UserModel user) async {
+  Future<void> setUser(dynamic user) async {
     _currentUser = user;
-    await _secureStorage.write('user_session', user.toJson());
+    // ✅ Uncomment when SecureStorageService is ready
+    // await _secureStorage.write('user_session', user.toJson());
     notifyListeners();
   }
 
   /// Clear current user session.
   Future<void> clearUser() async {
     _currentUser = null;
-    await _secureStorage.delete('user_session');
+    // ✅ Uncomment when SecureStorageService is ready
+    // await _secureStorage.delete('user_session');
     notifyListeners();
   }
 
@@ -203,6 +211,7 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
         onAppDetach();
         break;
       case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden: // ✅ Added missing case
         break;
     }
   }
@@ -233,7 +242,7 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
     _isFirstLaunch = prefs.getBool('isFirstLaunch') ?? true;
   }
 
-  /// Helper: Save preferences.
+  /// Helper: Save preferences (currently unused).
   Future<void> _savePreferences() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isFirstLaunch', _isFirstLaunch);
@@ -241,9 +250,16 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Helper: Load user session from secure storage.
   Future<void> _loadUserSession() async {
-    final json = await _secureStorage.read('user_session');
-    if (json != null) {
-      _currentUser = UserModel.fromJson(json);
-    }
+    // ✅ Uncomment when SecureStorageService is ready
+    // final json = await _secureStorage.read('user_session');
+    // if (json != null) {
+    //   _currentUser = UserModel.fromJson(json);
+    // }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 }

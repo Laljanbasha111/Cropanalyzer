@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:charts_flutter/flutter.dart' as charts;
 
 class ChartCard extends StatelessWidget {
   final String title;
@@ -19,7 +18,7 @@ class ChartCard extends StatelessWidget {
   final VoidCallback? onRefresh;
 
   const ChartCard({
-    Key? key,
+    super.key,
     required this.title,
     required this.chart,
     this.subtitle,
@@ -35,7 +34,7 @@ class ChartCard extends StatelessWidget {
     this.elevation,
     this.height,
     this.onRefresh,
-  }) : super(key: key);
+  });
 
   Widget _buildHeader(BuildContext context) {
     return Row(
@@ -44,7 +43,7 @@ class ChartCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: Colors.green.withOpacity(0.1),
+              color: Colors.green.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(icon, color: Colors.green, size: 20),

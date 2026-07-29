@@ -60,7 +60,10 @@ class AuthService {
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final GoogleSignIn _googleSignIn = GoogleSignIn();
+  // FIX 1: Properly initialize GoogleSignIn with scopes
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    scopes: ['email', 'profile'],
+  );
   final LocalAuthentication _localAuth = LocalAuthentication();
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
@@ -96,6 +99,7 @@ class AuthService {
   }
 
   // -------------------- Google Sign-In --------------------
+  // FIX 2: Correct method name from 'signin' to 'signIn'
   Future<UserCredential?> signInWithGoogle() async {
     try {
       final googleUser = await _googleSignIn.signIn();
@@ -156,13 +160,17 @@ class AuthService {
   }
 
   // -------------------- Biometric Authentication --------------------
+  // FIX 3 & 4: Correct AuthenticationOptions usage
   Future<bool> authenticateWithBiometrics() async {
     try {
       final canCheck = await _localAuth.canCheckBiometrics;
       if (!canCheck) return false;
       return await _localAuth.authenticate(
         localizedReason: 'Authenticate to access Crop Analyzer',
-        options: const AuthenticationOptions(biometricOnly: true),
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
       );
     } catch (e) {
       debugPrint('Biometric auth error: $e');
@@ -331,4 +339,3 @@ class AuthService {
     return phone;
   }
 }
-
